@@ -901,3 +901,252 @@ button:disabled {
   border-radius: var(--radius);
   cursor: pointer;
 }
+
+/* Game selector: Casino and Animal Spin share one balance */
+.game-switch {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0.25rem;
+}
+
+.game-tab {
+  padding: 0.5rem 1.1rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--grass);
+  background: transparent;
+  border: 1px solid rgba(233, 217, 178, 0.28);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.game-tab.selected {
+  color: var(--ink);
+  background: var(--ochre);
+  border-color: var(--ochre-strong);
+}
+
+.game-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.game-tab:focus-visible,
+.animal-choice:focus-visible,
+.animal-bet button:focus-visible {
+  outline: 2px solid var(--ochre-strong);
+  outline-offset: 2px;
+}
+
+/* Animal Spin layout: wheel beside the controls on desktop, stacked on mobile */
+.animal-game {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: center;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid rgba(233, 217, 178, 0.18);
+  border-radius: var(--radius);
+  background: var(--ink-raised);
+}
+
+.wheel-wrap {
+  position: relative;
+  justify-self: center;
+  width: min(360px, 86vw);
+}
+
+.wheel {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid var(--ochre);
+  box-shadow: 0 0 0 6px var(--ink-sunk);
+}
+
+.wheel-pointer {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 11px solid transparent;
+  border-right: 11px solid transparent;
+  border-top: 18px solid var(--ochre-strong);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
+}
+
+.wheel-seg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(calc(var(--i) * 18deg));
+  pointer-events: none;
+}
+
+.wheel-img {
+  position: absolute;
+  top: 3.5%;
+  left: 50%;
+  width: 11%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: 0.5;
+  transition: opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wheel-img.selected {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--grass);
+}
+
+.wheel-img.active {
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--ochre-strong), 0 0 16px var(--ochre-strong);
+}
+
+.wheel-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36%;
+  transform: translate(-50%, -50%);
+  padding: 0.4rem;
+  text-align: center;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.05rem;
+  color: var(--ochre-strong);
+  border-radius: 50%;
+  background: var(--ink-sunk);
+  border: 1px solid rgba(233, 217, 178, 0.2);
+}
+
+.animal-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.animal-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 0.5rem;
+}
+
+.animal-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.6rem 0.4rem;
+  font: inherit;
+  color: var(--grass);
+  background: transparent;
+  border: 1px solid rgba(233, 217, 178, 0.28);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.animal-choice img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: 0.6;
+}
+
+.animal-choice strong {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.animal-choice span {
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+.animal-choice.selected {
+  border-color: var(--ochre-strong);
+  background: rgba(217, 154, 43, 0.14);
+}
+
+.animal-choice.selected img {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--ochre-strong);
+}
+
+.animal-choice:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.animal-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgba(233, 217, 178, 0.18);
+  border-radius: var(--radius);
+  background: var(--ink-sunk);
+  font-size: 0.9rem;
+}
+
+.animal-summary p {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+}
+
+.animal-summary span {
+  opacity: 0.8;
+}
+
+.animal-payouts {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.animal-warning {
+  color: var(--loss);
+}
+
+.animal-bet .control-label {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+
+.animal-bet .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.animal-spin {
+  align-self: center;
+}
+
+.animal-result {
+  margin: 0;
+  text-align: center;
+  min-height: 1.5em;
+}
+
+@media (max-width: 760px) {
+  .animal-game {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    padding: 1rem;
+  }
+
+  .wheel-img {
+    width: 12%;
+  }
+}

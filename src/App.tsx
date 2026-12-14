@@ -12,11 +12,19 @@ import {
   type Board,
   type Evaluation,
 } from "./engine/game";
-import { AUTO_COUNTS, BETS, SPEEDS, createSessionStore, type Session } from "./engine/session";
+import { AUTO_COUNTS, BETS, GAMES, SPEEDS, createSessionStore, type AnimalResult, type GameId, type Session } from "./engine/session";
+import { WHEEL_SIZE, animalById, type AnimalId } from "./engine/animal";
+import { AnimalSpin } from "./AnimalSpin";
 import { Sfx } from "./sound";
 import "./App.css";
 
 const TOAST_MS = 3500;
+/** Highlight timing for the Animal Spin wheel: delay between steps, from fast to slow. */
+const ANIMAL_TIMING = {
+  Normal: { minMs: 50, maxMs: 220 },
+  Quick: { minMs: 25, maxMs: 110 },
+  Turbo: { minMs: 10, maxMs: 45 },
+} as const;
 /** Counts offered when an auto run ends. The finished run's count is always included. */
 const AUTO_OFFER_OPTIONS = [10, 20, 30] as const;
 
@@ -175,6 +183,8 @@ function App() {
     totals = { spins: 0, bet: 0, payout: 0, wins: 0 } } = animatingSession ?? session ?? {};
   const board = preview ?? session?.board ?? placeholder;
   const freeSpins = session?.freeSpins ?? 0;
+  const game: GameId = session?.game ?? "casino";
+  const animalResult: AnimalResult | null = session?.animal.result ?? null;
   const result = spinning ? null : session?.result;
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [paytable, setPaytable] = useState(false);
@@ -183,6 +193,13 @@ function App() {
   const [autoLeft, setAutoLeft] = useState(0);
   const [jackpotWin, setJackpotWin] = useState<number | null>(null);
   const [autoOffer, setAutoOffer] = useState<number | null>(null);
+  const [animalHighlight, setAnimalHighlight] = useState<number | null>(null);
+  const [animalSpinning, setAnimalSpinning] = useState(false);
+  // Selections shown while their saves are still queued. Cleared once every save has settled.
+  const [animalDraft, setAnimalDraft] = useState<AnimalId[] | null>(null);
+  const animalSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const animalSavesPending = useRef(0);
+  const animalSelections: AnimalId[] = animalDraft ?? session?.animal.selections ?? [];
 
   const [sfx] = useState(() => new Sfx(true));
   const timers = useRef<TimerBag>({ current: [] });
@@ -308,7 +325,7 @@ function App() {
   }
 
   async function spin(auto = false) {
-    if (!session || storageError || busy.current || (balance < bet && freeSpins === 0) || (!auto && autoActive)) return;
+    if (!session || game !== "casino" || storageError || busy.current || (balance < bet && freeSpins === 0) || (!auto && autoActive)) return;
 
     const wasFree = freeSpins > 0;
     busy.current = true;
@@ -432,6 +449,77 @@ function App() {
     setAutoActive(true);
   }
 
+  function chooseGame(next: GameId) {
+    if (!session || storageError || spinning || autoActive || freeSpins > 0 || animalSpinning || busy.current) return;
+    if (next === game) return;
+    savePreferences({ game: next });
+  }
+
+  function toggleAnimal(id: AnimalId) {
+    if (!session || storageError || animalSpinning || busy.current) return;
+    const current = animalSelections;
+    const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+    setAnimalDraft(next);
+    // Saves run one after another, so a quick second click builds on the first.
+    animalSavesPending.current += 1;
+    animalSaves.current = animalSaves.current
+      .then(() => updateSession(sessionStore.setAnimalSelections(next)))
+      .finally(() => {
+        animalSavesPending.current -= 1;
+        if (animalSavesPending.current === 0) setAnimalDraft(null);
+      });
+  }
+
+  // Moves the highlight around the wheel, slowing down, and stops on the target segment.
+  function runAnimalHighlight(target: number, from: number, onDone: () => void) {
+    const { minMs, maxMs } = ANIMAL_TIMING[speed];
+    const steps = 3 * WHEEL_SIZE + ((target - from + WHEEL_SIZE) % WHEEL_SIZE);
+    const tick = (step: number) => {
+      setAnimalHighlight((from + step) % WHEEL_SIZE);
+      if (step >= steps) {
+        onDone();
+        return;
+      }
+      const progress = step / steps;
+      timers.current.current.push(window.setTimeout(() => tick(step + 1), minMs + (maxMs - minMs) * progress * progress));
+    };
+    tick(0);
+  }
+
+  function announceAnimal(outcome: AnimalResult) {
+    const name = animalById(outcome.winner)!.name;
+    if (outcome.win) {
+      sfx.win(outcome.payout / outcome.bet);
+      pushToast("win", `Win: TZS ${money(outcome.payout)}`, `${name} landed.`);
+      if (notify) sfx.vibrate(60);
+    } else {
+      sfx.loss();
+      pushToast("info", `${name} landed`, "No win this spin.");
+    }
+  }
+
+  // Stake, draw and payout are committed before the wheel moves. The animation then goes to the stored segment.
+  async function spinAnimal() {
+    if (!session || storageError || busy.current || animalSpinning || animalSavesPending.current > 0) return;
+    const selections = session.animal.selections;
+    if (!selections.length || session.balance < selections.length * session.bet) return;
+    busy.current = true;
+    setAnimalSpinning(true);
+    const update = await updateSession(sessionStore.spinAnimal(session.revision, selections));
+    const outcome = update?.state.animal.result;
+    if (!update?.applied || !outcome) {
+      busy.current = false;
+      setAnimalSpinning(false);
+      if (update) pushToast("info", "Game updated in another tab", "Review the balance and spin again.");
+      return;
+    }
+    runAnimalHighlight(outcome.segment, session.animal.result?.segment ?? 0, () => {
+      busy.current = false;
+      setAnimalSpinning(false);
+      announceAnimal(outcome);
+    });
+  }
+
   function answerAutoOffer(count: number | null) {
     setAutoOffer(null);
     // A run only starts when the balance covers all of its spins.
@@ -470,10 +558,10 @@ function App() {
 
   // Free spins play themselves between paid spins, and wait while a jackpot card is open.
   useEffect(() => {
-    if (autoActive || freeSpins === 0 || spinning || storageError || !session || jackpotWin !== null) return;
+    if (game !== "casino" || autoActive || freeSpins === 0 || spinning || storageError || !session || jackpotWin !== null) return;
     const id = window.setTimeout(() => spinRef.current(true), speed === "Turbo" ? 250 : 900);
     return () => window.clearTimeout(id);
-  }, [autoActive, freeSpins, spinning, storageError, session, jackpotWin, speed]);
+  }, [game, autoActive, freeSpins, spinning, storageError, session, jackpotWin, speed]);
 
   useEffect(() => {
     spinRef.current = spin;
@@ -587,6 +675,37 @@ function App() {
         </dl>
       </section>
 
+      <nav className="game-switch" aria-label="Choose a game">
+        {GAMES.map(id => (
+          <button
+            key={id}
+            type="button"
+            className={game === id ? "game-tab selected" : "game-tab"}
+            aria-pressed={game === id}
+            disabled={unavailable || (game !== id && (spinning || autoActive || freeSpins > 0 || animalSpinning))}
+            onClick={() => chooseGame(id)}
+          >
+            {id === "casino" ? "Casino" : "Animal Spin"}
+          </button>
+        ))}
+      </nav>
+
+      {game === "animal" ? (
+        <AnimalSpin
+          balance={balance}
+          bet={bet}
+          selections={animalSelections}
+          result={animalResult}
+          highlight={animalSpinning ? animalHighlight : (animalResult?.segment ?? null)}
+          spinning={animalSpinning}
+          saving={animalDraft !== null}
+          locked={unavailable}
+          onToggle={toggleAnimal}
+          onBet={amount => savePreferences({ bet: amount })}
+          onSpin={() => void spinAnimal()}
+        />
+      ) : (
+      <>
       <section className="machine">
         <div className="reels" role="img" aria-label={`Reels: ${board.map(row => row.map(s => s.name).join(", ")).join("; ")}`}>
           {board.flatMap((row, r) =>
@@ -798,6 +917,9 @@ function App() {
           </table>
         </div>
       </details>
+
+      </>
+      )}
 
       <footer className="site-footer">Developed by PlayGo Tanzania</footer>
     </main>

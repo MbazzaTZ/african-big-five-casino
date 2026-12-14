@@ -1,4 +1,11 @@
 import { evaluateBoard, generateBoard, type Board, type Evaluation } from "./game";
+import {
+  normalizeSelections,
+  spinAnimalWheel,
+  type AnimalId,
+  type AnimalOutcome,
+  type AnimalRng,
+} from "./animal";
 
 export const BETS = [100, 200, 500, 1000, 2000] as const;
 export const AUTO_COUNTS = [10, 25, 50, 100] as const;
@@ -7,6 +14,8 @@ export const SPEEDS = {
   Quick: { spinMs: 450, stagger: 90 },
   Turbo: { spinMs: 150, stagger: 25 },
 } as const;
+export const GAMES = ["casino", "animal"] as const;
+export type GameId = (typeof GAMES)[number];
 
 const START_BALANCE = 10000;
 const HISTORY_LIMIT = 50;
@@ -17,6 +26,7 @@ type Preferences = {
   autoSpins: (typeof AUTO_COUNTS)[number];
   sound: boolean;
   notify: boolean;
+  game: GameId;
 };
 
 interface HistoryEntry {
@@ -28,6 +38,20 @@ interface HistoryEntry {
   free: boolean;
 }
 
+export interface AnimalResult extends AnimalOutcome {
+  round: number;
+  bet: number;
+  selections: AnimalId[];
+}
+
+export interface AnimalState {
+  /** The animals selected on the Animal Spin screen, in wheel order. */
+  selections: AnimalId[];
+  result: AnimalResult | null;
+  history: AnimalResult[];
+  totals: { spins: number; stake: number; payout: number; wins: number };
+}
+
 export interface Session extends Preferences {
   revision: number;
   balance: number;
@@ -37,6 +61,17 @@ export interface Session extends Preferences {
   freeSpins: number;
   history: HistoryEntry[];
   totals: { spins: number; bet: number; payout: number; wins: number };
+  /** Animal Spin state. Shares the same balance and bet as the Casino. */
+  animal: AnimalState;
+}
+
+function initialAnimal(): AnimalState {
+  return {
+    selections: [],
+    result: null,
+    history: [],
+    totals: { spins: 0, stake: 0, payout: 0, wins: 0 },
+  };
 }
 
 export function initialSession(): Session {
@@ -51,8 +86,42 @@ export function initialSession(): Session {
     autoSpins: AUTO_COUNTS[0],
     sound: true,
     notify: true,
+    game: "casino",
     history: [],
     totals: { spins: 0, bet: 0, payout: 0, wins: 0 },
+    animal: initialAnimal(),
+  };
+}
+
+/** Fills in fields that older saves do not have, and drops values that are no longer valid. */
+function normalizeSession(saved: Partial<Session>): Session {
+  const base = initialSession();
+  const game = (GAMES as readonly string[]).includes(saved.game as string) ? (saved.game as GameId) : base.game;
+  return {
+    ...base,
+    ...saved,
+    game,
+    freeSpins: typeof saved.freeSpins === "number" ? saved.freeSpins : 0,
+    animal: normalizeAnimal(saved.animal),
+  };
+}
+
+function normalizeAnimal(raw: Partial<AnimalState> | undefined): AnimalState {
+  const base = initialAnimal();
+  if (!raw || typeof raw !== "object") return base;
+  let selections: AnimalId[];
+  try {
+    selections = normalizeSelections(Array.isArray(raw.selections) ? raw.selections : []);
+  } catch {
+    selections = [];
+  }
+  const history = Array.isArray(raw.history) ? raw.history.slice(0, HISTORY_LIMIT) : [];
+  const totals = raw.totals && typeof raw.totals === "object" ? { ...base.totals, ...raw.totals } : base.totals;
+  return {
+    selections,
+    result: raw.result && typeof raw.result === "object" ? raw.result : null,
+    history,
+    totals,
   };
 }
 
@@ -78,6 +147,7 @@ export function createSessionStore(
   databaseName = "safari-game",
   legacy: () => Pick<Storage, "getItem"> | undefined = () => globalThis.localStorage,
   makeBoard = generateBoard,
+  makeAnimalRng: AnimalRng = Math.random,
 ) {
   function open(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
@@ -105,12 +175,12 @@ export function createSessionStore(
         tx.onabort = () => reject(failure ?? tx.error ?? new Error("Game storage transaction aborted."));
         request.onsuccess = () => {
           try {
-            const saved = request.result as Session | undefined;
+            const saved = request.result as Partial<Session> | undefined;
             let storage: Pick<Storage, "getItem"> | undefined;
             if (saved === undefined) {
               try { storage = legacy(); } catch { /* Legacy storage is optional. */ }
             }
-            const previous = saved ?? migrateLegacy(storage);
+            const previous = saved === undefined ? migrateLegacy(storage) : normalizeSession(saved);
             const next = change(previous);
             const applied = next !== previous;
             const state = applied ? { ...next, revision: previous.revision + 1 } : next;
@@ -132,13 +202,39 @@ export function createSessionStore(
       return (await transact(state => state)).state;
     },
     preferences(patch: Partial<Preferences>) {
+      if (patch.game !== undefined && !(GAMES as readonly string[]).includes(patch.game)) {
+        return transact(state => state);
+      }
       return transact(state => ({ ...state, ...patch }));
     },
     reset(revision: number) {
       return transact(state => {
         if (state.revision !== revision) return state;
         const { balance, board, result, freeSpins, history, totals } = initialSession();
-        return { ...state, balance, board, result, freeSpins, history, totals };
+        // Both games share the balance, so resetting clears Animal Spin results too.
+        return {
+          ...state,
+          balance,
+          board,
+          result,
+          freeSpins,
+          history,
+          totals,
+          animal: { ...initialAnimal(), selections: state.animal.selections },
+        };
+      });
+    },
+    /** Saves the Animal Spin selection. Invalid selections leave the state unchanged. */
+    setAnimalSelections(selections: readonly string[]) {
+      return transact(state => {
+        let chosen: AnimalId[];
+        try {
+          chosen = normalizeSelections(selections);
+        } catch {
+          return state;
+        }
+        if (chosen.join() === state.animal.selections.join()) return state;
+        return { ...state, animal: { ...state.animal, selections: chosen } };
       });
     },
     spin(revision: number) {
@@ -181,6 +277,48 @@ export function createSessionStore(
           freeSpins,
           totals,
           history: [entry, ...state.history].slice(0, HISTORY_LIMIT),
+        };
+      });
+    },
+    /**
+     * Animal Spin: debits one bet per selected animal, draws the wheel, pays the
+     * landed winner, and stores the result, all in one transaction. Invalid
+     * selections, a stale revision or insufficient credits leave the state unchanged.
+     */
+    spinAnimal(revision: number, selections: readonly string[]) {
+      return transact(state => {
+        if (state.revision !== revision) return state;
+        let chosen: AnimalId[];
+        try {
+          chosen = normalizeSelections(selections);
+        } catch {
+          return state;
+        }
+        const bet = state.bet;
+        const stake = chosen.length * bet;
+        if (state.balance < stake) return state;
+
+        const outcome = spinAnimalWheel(chosen, bet, makeAnimalRng);
+        const balance = state.balance - outcome.stake + outcome.payout;
+        const totals = {
+          spins: state.animal.totals.spins + 1,
+          stake: state.animal.totals.stake + outcome.stake,
+          payout: state.animal.totals.payout + outcome.payout,
+          wins: state.animal.totals.wins + Number(outcome.win),
+        };
+        if (![balance, ...Object.values(totals)].every(Number.isSafeInteger)) {
+          throw new RangeError("Game credits exceed the supported range.");
+        }
+        const result: AnimalResult = { round: totals.spins, bet, selections: chosen, ...outcome };
+        return {
+          ...state,
+          balance,
+          animal: {
+            selections: chosen,
+            result,
+            history: [result, ...state.animal.history].slice(0, HISTORY_LIMIT),
+            totals,
+          },
         };
       });
     },

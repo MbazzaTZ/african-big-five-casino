@@ -134,3 +134,136 @@ describe("IndexedDB game state", () => {
     });
   });
 });
+
+describe("Animal Spin in the saved game", () => {
+  const withAnimalRng = (value: number) => () => value;
+
+  it("migrates older saves: keeps balance, history and casino totals, adds Animal Spin defaults", async () => {
+    const name = databaseName();
+    // A save written before Animal Spin existed.
+    const older = {
+      revision: 4,
+      balance: 7500,
+      board: allLions(),
+      result: null,
+      freeSpins: 0,
+      bet: 200,
+      speed: "Quick",
+      autoSpins: 25,
+      sound: false,
+      notify: true,
+      history: [{ round: 1, bet: 100, payout: 0, net: -100, combo: false, free: false }],
+      totals: { spins: 1, bet: 100, payout: 0, wins: 0 },
+    };
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(name, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("session");
+      request.onsuccess = () => {
+        const tx = request.result.transaction("session", "readwrite");
+        tx.objectStore("session").put(older, "current");
+        tx.oncomplete = () => { request.result.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+      request.onerror = () => reject(request.error);
+    });
+    const state = await createSessionStore(name, noLegacy, undefined, withAnimalRng(0)).load();
+    expect(state).toMatchObject({
+      balance: 7500,
+      bet: 200,
+      sound: false,
+      game: "casino",
+      history: [{ round: 1, net: -100 }],
+      totals: { spins: 1, bet: 100 },
+      animal: { selections: [], result: null, history: [], totals: { spins: 0, stake: 0, payout: 0, wins: 0 } },
+    });
+  });
+
+  it("debits the stake, pays the winner and stores the result in one step", async () => {
+    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
+    const { revision } = await store.load();
+    const selected = await store.setAnimalSelections(["lion", "rhino"]);
+    const { state, applied } = await store.spinAnimal(selected.state.revision, ["lion", "rhino"]);
+    // Two selections at TZS 100 cost 200. Lion lands on segment 0 and pays 920.
+    expect(applied).toBe(true);
+    expect(state.balance).toBe(10000 - 200 + 920);
+    expect(state.animal.result).toMatchObject({ winner: "lion", win: true, stake: 200, payout: 920, segment: 0, round: 1 });
+    expect(state.animal.totals).toMatchObject({ spins: 1, stake: 200, payout: 920, wins: 1 });
+    expect(state.totals.spins).toBe(0); // casino totals untouched
+    expect(revision).toBe(0);
+  });
+
+  it("records a loss without paying out", async () => {
+    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0.999));
+    const { revision } = await store.load();
+    const { state } = await store.spinAnimal(revision, ["lion"]);
+    expect(state.animal.result).toMatchObject({ winner: "buffalo", win: false, payout: 0 });
+    expect(state.balance).toBe(9900);
+  });
+
+  it("refuses insufficient credits, invalid selections and stale revisions without changing anything", async () => {
+    // Bet 2000 and a losing draw: after one spin the balance is 8000, below five stakes (10000).
+    const poor = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0.999));
+    await poor.preferences({ bet: 2000 });
+    const before = await poor.load();
+    const lost = await poor.spinAnimal(before.revision, ["lion"]);
+    expect(lost.state.balance).toBe(8000);
+    const { applied: noCredit, state: unchanged } = await poor.spinAnimal(lost.state.revision, ["lion", "elephant", "leopard", "rhino", "buffalo"]);
+    expect(noCredit).toBe(false);
+    expect(unchanged.balance).toBe(8000);
+
+    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
+    const { revision } = await store.load();
+    const invalid = await store.spinAnimal(revision, ["dragon"]);
+    expect(invalid.applied).toBe(false);
+    expect(invalid.state.balance).toBe(10000);
+    const stale = await store.spinAnimal(revision + 5, ["lion"]);
+    expect(stale.applied).toBe(false);
+    expect(stale.state.animal.result).toBeNull();
+  });
+
+  it("recovers the same winner and balance after a refresh, without another draw", async () => {
+    const name = databaseName();
+    const draw = vi.fn(withAnimalRng(0.5));
+    const first = createSessionStore(name, noLegacy, undefined, draw);
+    const { revision } = await first.load();
+    const { state } = await first.spinAnimal(revision, ["leopard"]);
+    expect(draw).toHaveBeenCalledTimes(1);
+
+    const reopened = createSessionStore(name, noLegacy, undefined, draw);
+    expect(await reopened.load()).toEqual(state);
+    // Replaying the same revision does not debit, draw or pay again.
+    expect(await reopened.spinAnimal(revision, ["leopard"])).toEqual({ state, applied: false });
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets only one tab settle a spin from the same revision", async () => {
+    const name = databaseName();
+    const draw = vi.fn(withAnimalRng(0));
+    const tabA = createSessionStore(name, noLegacy, undefined, draw);
+    const tabB = createSessionStore(name, noLegacy, undefined, draw);
+    const { revision } = await tabA.load();
+    const results = await Promise.all([
+      tabA.spinAnimal(revision, ["lion"]),
+      tabB.spinAnimal(revision, ["lion"]),
+    ]);
+    expect(results.filter(result => result.applied)).toHaveLength(1);
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect((await tabB.load()).balance).toBe(10000 - 100 + 920);
+  });
+
+  it("keeps the selection and game across a reset, and clears Animal Spin results", async () => {
+    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
+    const { revision } = await store.load();
+    const { state: selected } = await store.setAnimalSelections(["lion"]);
+    const { state: played } = await store.spinAnimal(selected.revision, ["lion"]);
+    const { state } = await store.reset(played.revision);
+    expect(state).toMatchObject({ balance: 10000, animal: { result: null, history: [], selections: ["lion"] } });
+    expect(revision).toBe(0);
+  });
+
+  it("saves the game choice and rejects an unknown game", async () => {
+    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
+    expect((await store.preferences({ game: "animal" })).state.game).toBe("animal");
+    expect((await store.preferences({ game: "poker" as never })).state.game).toBe("animal");
+  });
+});
