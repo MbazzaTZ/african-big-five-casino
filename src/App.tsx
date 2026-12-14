@@ -717,7 +717,7 @@ function App() {
           </div>
           <div>
             <dt>Bet</dt>
-            <dd>TZS {money(bet)}</dd>
+            <dd>TZS {money(game === "animal" ? animalStakes.reduce((sum, stake) => sum + stake.amount, 0) : bet)}</dd>
           </div>
         </dl>
       </section>
