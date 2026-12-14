@@ -25,20 +25,27 @@ or with a combo. Rates are fractions, so 0.85 represents 85%.
 
 ## Animal Spin (demo paytable)
 
-A second game on the same virtual-credit balance. The player picks 1 to 5 animals; the wheel has 20 segments and lands on one.
+A second game on the same virtual-credit balance. The player taps up to 5 segments on a 30-segment wheel; the wheel lands on one.
 
 - Stake = selections × bet. Each selection is staked separately.
-- Win if the landed animal was selected: payout = bet × multiplier. Otherwise the stake is lost.
-- Demo multipliers and win chances (rules table in `src/engine/animal.ts`):
+- A paying symbol wins if it lands on a selected segment: payout = bet × multiplier. Otherwise the stake is lost.
+- Free wins if it lands on a selected segment: no credits, but 5 free Casino spins are added to the Casino.
+- Segment layout: a fixed, shuffled order (`WHEEL` in `src/engine/animal.ts`), so a saved result is the same after a refresh.
 
-| Animal | Segments | Win chance | Multiplier |
-| --- | --- | --- | --- |
-| Simba | 2 | 10% | 9.2× |
-| Tembo | 3 | 15% | 6.13× |
-| Chui | 4 | 20% | 4.6× |
-| Kifaru | 5 | 25% | 3.68× |
-| Nyati | 6 | 30% | 3.07× |
+| Symbol | Segments | Win chance | Multiplier | Expected return |
+| --- | --- | --- | --- | --- |
+| Simba | 2 | 6.67% | 13.8× | 92% |
+| Tembo | 3 | 10% | 9.2× | 92% |
+| Chui | 4 | 13.33% | 6.9× | 92% |
+| Kifaru | 5 | 16.67% | 5.52× | 92% |
+| Nyati | 6 | 20% | 4.6× | 92% |
+| Diamond | 1 | 3.33% | 27.6× | 92% |
+| Gold | 2 | 6.67% | 13.8× | 92% |
+| Silver | 3 | 10% | 9.2× | 92% |
+| Free | 4 | 13.33% | 0× credits + 5 Casino spins | about 57% (estimate) |
 
-Each animal's expected return is about 92%, so any selection count returns about 92% (`animalReturnRange` gives the exact range, 0.915 to 0.925). This is a demo paytable, not an approved one.
+Each paying symbol returns about 92% of its stake in expectation, so any selection of paying symbols returns between 0.915 and 0.925 (`animalReturnRange`). This is a demo paytable, not an approved one.
 
-Stake, balance check, draw, payout and result are saved in one IndexedDB transaction. Refresh restores the stored result without another draw or debit.
+Free's value is an estimate: 4/30 × 5 spins × about 0.861 base Casino return per spin (about 0.57). It excludes free-spin chains, and it is not in the 92% figure. Tune the Free segments or the free-spin award if you want it to match.
+
+Stake, balance check, draw, payout, free-spin award and result are saved in one IndexedDB transaction. Refresh restores the stored result without another draw or debit.

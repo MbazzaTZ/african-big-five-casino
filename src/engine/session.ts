@@ -119,7 +119,8 @@ function normalizeAnimal(raw: Partial<AnimalState> | undefined): AnimalState {
   const totals = raw.totals && typeof raw.totals === "object" ? { ...base.totals, ...raw.totals } : base.totals;
   return {
     selections,
-    result: raw.result && typeof raw.result === "object" ? raw.result : null,
+    // Results saved before Free existed have no free-spin award.
+    result: raw.result && typeof raw.result === "object" ? { ...raw.result, freeSpins: typeof raw.result.freeSpins === "number" ? raw.result.freeSpins : 0 } : null,
     history,
     totals,
   };
@@ -306,13 +307,15 @@ export function createSessionStore(
           payout: state.animal.totals.payout + outcome.payout,
           wins: state.animal.totals.wins + Number(outcome.win),
         };
-        if (![balance, ...Object.values(totals)].every(Number.isSafeInteger)) {
+        const freeSpins = state.freeSpins + outcome.freeSpins;
+        if (![balance, freeSpins, ...Object.values(totals)].every(Number.isSafeInteger)) {
           throw new RangeError("Game credits exceed the supported range.");
         }
         const result: AnimalResult = { round: totals.spins, bet, selections: chosen, ...outcome };
         return {
           ...state,
           balance,
+          freeSpins,
           animal: {
             selections: chosen,
             result,

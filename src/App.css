@@ -984,7 +984,7 @@ button:disabled {
 .wheel-seg {
   position: absolute;
   inset: 0;
-  transform: rotate(calc(var(--i) * 18deg));
+  transform: rotate(calc(var(--i) * var(--seg-deg)));
   pointer-events: none;
 }
 
@@ -992,13 +992,48 @@ button:disabled {
   position: absolute;
   top: 3.5%;
   left: 50%;
-  width: 11%;
+  width: 8.5%;
   aspect-ratio: 1;
   transform: translateX(-50%);
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  object-fit: cover;
+  overflow: hidden;
+  background: var(--ink-sunk);
+  cursor: pointer;
+  pointer-events: auto;
   opacity: 0.5;
   transition: opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wheel-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wheel-img:focus-visible {
+  outline: 2px solid var(--ochre-strong);
+  outline-offset: 2px;
+}
+
+.wheel-img:disabled {
+  cursor: default;
+}
+
+.wheel-free {
+  display: grid;
+  transform: rotate(calc(var(--i) * -1 * var(--seg-deg)));
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-sunk);
+  background: var(--ochre-strong);
 }
 
 .wheel-img.selected {
@@ -1091,10 +1126,6 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid rgba(233, 217, 178, 0.18);
-  border-radius: var(--radius);
-  background: var(--ink-sunk);
   font-size: 0.9rem;
 }
 

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ANIMALS, WHEEL, WHEEL_SIZE, animalById, animalPayout, type AnimalId } from "./engine/animal";
+import { WHEEL, WHEEL_SIZE, animalById, animalPayout, type AnimalId } from "./engine/animal";
 import { BETS, type AnimalResult } from "./engine/session";
 
 const money = (value: number) => value.toLocaleString("en-US");
@@ -20,7 +20,14 @@ interface AnimalSpinProps {
   onSpin: () => void;
 }
 
-/** Circular wheel and animal choices for Animal Spin. Results come from the saved game. */
+/** Describes what a selected symbol pays, for the summary line. */
+function payoutText(id: AnimalId, bet: number): string {
+  const animal = animalById(id)!;
+  if (animal.freeSpins > 0) return `${animal.name} gives ${animal.freeSpins} free Casino spins`;
+  return `${animal.name} wins TZS ${money(animalPayout(id, bet))}`;
+}
+
+/** Circular wheel for Animal Spin. Tap segments to choose. Results come from the saved game. */
 export function AnimalSpin({
   balance,
   bet,
@@ -37,47 +44,56 @@ export function AnimalSpin({
   const stake = selections.length * bet;
   const canSpin = !locked && !spinning && !saving && selections.length > 0 && balance >= stake;
   const selectedNames = selections.map(id => animalById(id)!.name);
-
-  // Alternate two background tones around the ring; each segment is 360 / WHEEL_SIZE degrees.
   const segmentDeg = 360 / WHEEL_SIZE;
+  const pickLocked = locked || spinning || saving;
+
+  // Alternate two background tones around the ring.
   const ring = Array.from({ length: WHEEL_SIZE }, (_, i) =>
     `${i % 2 === 0 ? "var(--ink-raised)" : "var(--ink-sunk)"} ${i * segmentDeg}deg ${(i + 1) * segmentDeg}deg`
   ).join(", ");
 
-  let resultText = "Choose one or more animals, then press Spin.";
+  let resultText = "Tap segments to choose, then press Spin.";
   if (spinning) resultText = "Spinning…";
   else if (result) {
-    const winner = animalById(result.winner)!.name;
-    resultText = result.win
-      ? `${winner} landed. You win TZS ${money(result.payout)}.`
-      : `${winner} landed. No win this spin.`;
+    const landed = animalById(result.winner)!;
+    if (result.win && result.freeSpins > 0) {
+      resultText = `${landed.name} landed. ${result.freeSpins} free Casino spins added. Open Casino to play them.`;
+    } else if (result.win) {
+      resultText = `${landed.name} landed. You win TZS ${money(result.payout)}.`;
+    } else {
+      resultText = `${landed.name} landed. No win this spin.`;
+    }
   }
 
   return (
     <section className="animal-game" aria-label="Animal Spin">
       <div className="wheel-wrap">
         <div className="wheel-pointer" aria-hidden="true" />
-        <div className="wheel" style={{ background: `conic-gradient(from -${segmentDeg / 2}deg, ${ring})` }}>
+        <div
+          className="wheel"
+          style={{ background: `conic-gradient(from -${segmentDeg / 2}deg, ${ring})`, "--seg-deg": `${segmentDeg}deg` } as CSSProperties}
+        >
           {WHEEL.map((id, i) => {
             const animal = animalById(id)!;
             const isActive = highlight === i;
             const isSelected = selections.includes(id);
+            const classes = ["wheel-img", isActive ? "active" : "", isSelected ? "selected" : ""].filter(Boolean).join(" ");
             return (
-              <div
-                key={i}
-                className="wheel-seg"
-                style={{ "--i": i } as CSSProperties}
-              >
-                <img
-                  src={`/images/${animal.id}.webp`}
-                  alt=""
-                  draggable={false}
-                  className={[
-                    "wheel-img",
-                    isActive ? "active" : "",
-                    isSelected ? "selected" : "",
-                  ].filter(Boolean).join(" ")}
-                />
+              <div key={i} className="wheel-seg" style={{ "--i": i } as CSSProperties}>
+                <button
+                  type="button"
+                  className={classes}
+                  aria-label={`${animal.name}, ${animal.freeSpins > 0 ? `${animal.freeSpins} free spins` : `pays ${animal.multiplier}×`}`}
+                  aria-pressed={isSelected}
+                  disabled={pickLocked}
+                  onClick={() => onToggle(id)}
+                >
+                  {animal.freeSpins > 0 ? (
+                    <span className="wheel-free" aria-hidden="true">Free</span>
+                  ) : (
+                    <img src={`/images/${animal.id}.webp`} alt="" draggable={false} />
+                  )}
+                </button>
               </div>
             );
           })}
@@ -88,27 +104,6 @@ export function AnimalSpin({
       </div>
 
       <div className="animal-controls">
-        <p className="control-label" id="animal-label">Choose animals</p>
-        <div className="animal-choices" role="group" aria-labelledby="animal-label">
-          {ANIMALS.map(animal => {
-            const selected = selections.includes(animal.id);
-            return (
-              <button
-                type="button"
-                key={animal.id}
-                className={selected ? "animal-choice selected" : "animal-choice"}
-                aria-pressed={selected}
-                disabled={locked || spinning}
-                onClick={() => onToggle(animal.id)}
-              >
-                <img src={`/images/${animal.id}.webp`} alt="" draggable={false} />
-                <strong>{animal.name}</strong>
-                <span>Pays {animal.multiplier}×</span>
-              </button>
-            );
-          })}
-        </div>
-
         <div className="animal-summary" aria-live="polite">
           <p>
             <span>Selected</span>
@@ -121,9 +116,7 @@ export function AnimalSpin({
           {selections.length > 0 && (
             <ul className="animal-payouts" aria-label="Possible payouts">
               {selections.map(id => (
-                <li key={id}>
-                  {animalById(id)!.name} wins TZS {money(animalPayout(id, bet))}
-                </li>
+                <li key={id}>{payoutText(id, bet)}</li>
               ))}
             </ul>
           )}

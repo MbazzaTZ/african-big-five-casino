@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vitest";
 import { JACKPOT_PRIZE, generateBoard, SYMBOLS } from "./game";
+import { WHEEL, WHEEL_SIZE, FREE_SPIN_AWARD, type AnimalId } from "./animal";
 import { createSessionStore } from "./session";
 
 let nextDatabase = 0;
@@ -137,6 +138,8 @@ describe("IndexedDB game state", () => {
 
 describe("Animal Spin in the saved game", () => {
   const withAnimalRng = (value: number) => () => value;
+  /** An RNG value that lands on the first segment of the given symbol. */
+  const landOn = (id: AnimalId) => withAnimalRng((WHEEL.indexOf(id) + 0.5) / WHEEL_SIZE);
 
   it("migrates older saves: keeps balance, history and casino totals, adds Animal Spin defaults", async () => {
     const name = databaseName();
@@ -179,21 +182,21 @@ describe("Animal Spin in the saved game", () => {
   });
 
   it("debits the stake, pays the winner and stores the result in one step", async () => {
-    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
+    const store = createSessionStore(databaseName(), noLegacy, undefined, landOn("lion"));
     const { revision } = await store.load();
     const selected = await store.setAnimalSelections(["lion", "rhino"]);
     const { state, applied } = await store.spinAnimal(selected.state.revision, ["lion", "rhino"]);
-    // Two selections at TZS 100 cost 200. Lion lands on segment 0 and pays 920.
+    // Two selections at TZS 100 cost 200. Lion lands and pays 1380.
     expect(applied).toBe(true);
-    expect(state.balance).toBe(10000 - 200 + 920);
-    expect(state.animal.result).toMatchObject({ winner: "lion", win: true, stake: 200, payout: 920, segment: 0, round: 1 });
-    expect(state.animal.totals).toMatchObject({ spins: 1, stake: 200, payout: 920, wins: 1 });
+    expect(state.balance).toBe(10000 - 200 + 1380);
+    expect(state.animal.result).toMatchObject({ winner: "lion", win: true, stake: 200, payout: 1380, segment: WHEEL.indexOf("lion"), round: 1 });
+    expect(state.animal.totals).toMatchObject({ spins: 1, stake: 200, payout: 1380, wins: 1 });
     expect(state.totals.spins).toBe(0); // casino totals untouched
     expect(revision).toBe(0);
   });
 
   it("records a loss without paying out", async () => {
-    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0.999));
+    const store = createSessionStore(databaseName(), noLegacy, undefined, landOn("buffalo"));
     const { revision } = await store.load();
     const { state } = await store.spinAnimal(revision, ["lion"]);
     expect(state.animal.result).toMatchObject({ winner: "buffalo", win: false, payout: 0 });
@@ -238,7 +241,7 @@ describe("Animal Spin in the saved game", () => {
 
   it("lets only one tab settle a spin from the same revision", async () => {
     const name = databaseName();
-    const draw = vi.fn(withAnimalRng(0));
+    const draw = vi.fn(landOn("lion"));
     const tabA = createSessionStore(name, noLegacy, undefined, draw);
     const tabB = createSessionStore(name, noLegacy, undefined, draw);
     const { revision } = await tabA.load();
@@ -248,7 +251,16 @@ describe("Animal Spin in the saved game", () => {
     ]);
     expect(results.filter(result => result.applied)).toHaveLength(1);
     expect(draw).toHaveBeenCalledTimes(1);
-    expect((await tabB.load()).balance).toBe(10000 - 100 + 920);
+    expect((await tabB.load()).balance).toBe(10000 - 100 + 1380);
+  });
+
+  it("adds free Casino spins when Free lands, debiting only the stake", async () => {
+    const store = createSessionStore(databaseName(), noLegacy, undefined, landOn("free"));
+    const { revision } = await store.load();
+    const { state } = await store.spinAnimal(revision, ["free"]);
+    expect(state.animal.result).toMatchObject({ winner: "free", win: true, payout: 0, freeSpins: FREE_SPIN_AWARD });
+    expect(state.freeSpins).toBe(FREE_SPIN_AWARD);
+    expect(state.balance).toBe(9900);
   });
 
   it("keeps the selection and game across a reset, and clears Animal Spin results", async () => {

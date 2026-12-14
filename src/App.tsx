@@ -13,7 +13,7 @@ import {
   type Evaluation,
 } from "./engine/game";
 import { AUTO_COUNTS, BETS, GAMES, SPEEDS, createSessionStore, type AnimalResult, type GameId, type Session } from "./engine/session";
-import { WHEEL_SIZE, animalById, type AnimalId } from "./engine/animal";
+import { MAX_SELECTIONS, WHEEL_SIZE, animalById, type AnimalId } from "./engine/animal";
 import { AnimalSpin } from "./AnimalSpin";
 import { Sfx } from "./sound";
 import "./App.css";
@@ -450,7 +450,9 @@ function App() {
   }
 
   function chooseGame(next: GameId) {
-    if (!session || storageError || spinning || autoActive || freeSpins > 0 || animalSpinning || busy.current) return;
+    if (!session || storageError || spinning || autoActive || animalSpinning || busy.current) return;
+    // Casino free spins play out on the Casino screen, so leaving it waits for them.
+    if (game === "casino" && freeSpins > 0) return;
     if (next === game) return;
     savePreferences({ game: next });
   }
@@ -458,6 +460,10 @@ function App() {
   function toggleAnimal(id: AnimalId) {
     if (!session || storageError || animalSpinning || busy.current) return;
     const current = animalSelections;
+    if (!current.includes(id) && current.length >= MAX_SELECTIONS) {
+      pushToast("warn", "Choose up to 5", "Remove a symbol before adding another.");
+      return;
+    }
     const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id];
     setAnimalDraft(next);
     // Saves run one after another, so a quick second click builds on the first.
@@ -488,7 +494,11 @@ function App() {
 
   function announceAnimal(outcome: AnimalResult) {
     const name = animalById(outcome.winner)!.name;
-    if (outcome.win) {
+    if (outcome.win && outcome.freeSpins > 0) {
+      sfx.win(1);
+      pushToast("win", `${outcome.freeSpins} free Casino spins`, `${name} landed. Open Casino to play them.`);
+      if (notify) sfx.vibrate(60);
+    } else if (outcome.win) {
       sfx.win(outcome.payout / outcome.bet);
       pushToast("win", `Win: TZS ${money(outcome.payout)}`, `${name} landed.`);
       if (notify) sfx.vibrate(60);
@@ -682,10 +692,10 @@ function App() {
             type="button"
             className={game === id ? "game-tab selected" : "game-tab"}
             aria-pressed={game === id}
-            disabled={unavailable || (game !== id && (spinning || autoActive || freeSpins > 0 || animalSpinning))}
+            disabled={unavailable || (game !== id && (spinning || autoActive || animalSpinning || (game === "casino" && freeSpins > 0)))}
             onClick={() => chooseGame(id)}
           >
-            {id === "casino" ? "Casino" : "Animal Spin"}
+            {id === "casino" ? (freeSpins > 0 ? `Casino · ${freeSpins} free` : "Casino") : "Animal Spin"}
           </button>
         ))}
       </nav>
