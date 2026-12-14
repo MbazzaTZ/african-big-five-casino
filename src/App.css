@@ -822,13 +822,26 @@ button:disabled {
   line-height: 1.5;
 }
 
-.auto-offer-actions {
+.auto-offer-choices {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 0.75rem;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
 }
 
-.auto-offer-actions .spin,
-.auto-offer-actions .choice {
-  min-width: 7rem;
+.auto-offer-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 7.5rem;
+}
+
+.auto-offer-cost {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.auto-offer-no {
+  min-width: 7.5rem;
 }

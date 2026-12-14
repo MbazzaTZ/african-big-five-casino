@@ -17,31 +17,51 @@ import { Sfx } from "./sound";
 import "./App.css";
 
 const TOAST_MS = 3500;
-/** How many auto spins the end-of-run prompt offers. */
-const AUTO_OFFER_SPINS = 3;
+/** Counts offered when an auto run ends. The finished run's count is always included. */
+const AUTO_OFFER_OPTIONS = [10, 20, 30] as const;
 
-/** Asks, when an auto run ends, whether to play another round of auto spins. */
-function AutoOffer({ bet, balance, onAnswer }: { bet: number; balance: number; onAnswer: (yes: boolean) => void }) {
-  const cost = AUTO_OFFER_SPINS * bet;
-  const covered = balance >= cost;
+/** Asks, when an auto run ends, whether to continue with another round of auto spins. */
+function AutoOffer({ finished, bet, balance, onAnswer }: {
+  finished: number;
+  bet: number;
+  balance: number;
+  onAnswer: (count: number | null) => void;
+}) {
+  const options = [...new Set<number>([finished, ...AUTO_OFFER_OPTIONS])].sort((x, y) => x - y);
   const eligible = Math.floor(balance / bet);
+  const anyAffordable = options.some(count => balance >= count * bet);
   return (
     <div className="jackpot-overlay" role="dialog" aria-modal="true" aria-labelledby="auto-offer-title">
       <div className="jackpot-card">
         <h2 id="auto-offer-title">Auto spins finished</h2>
         <p className="auto-offer-text">
-          {covered
-            ? `Play ${AUTO_OFFER_SPINS} more auto spins? They cost TZS ${money(cost)} at TZS ${money(bet)} per spin. Your balance is TZS ${money(balance)}.`
-            : `${AUTO_OFFER_SPINS} more spins cost TZS ${money(cost)}, more than your TZS ${money(balance)} balance. Your balance covers up to ${eligible} ${eligible === 1 ? "spin" : "spins"} at this bet.`}
+          {anyAffordable
+            ? `Your run of ${finished} spins is done. Continue with another run? Each spin costs TZS ${money(bet)}. Your balance is TZS ${money(balance)}.`
+            : `Your balance is TZS ${money(balance)}. It covers up to ${eligible} ${eligible === 1 ? "spin" : "spins"} at this bet, so no run is available.`}
         </p>
-        <div className="auto-offer-actions">
-          <button type="button" className="spin" autoFocus disabled={!covered} onClick={() => onAnswer(true)}>
-            Yes
-          </button>
-          <button type="button" className="choice" onClick={() => onAnswer(false)}>
-            No
-          </button>
+        <div className="auto-offer-choices" role="group" aria-label="Spins to continue with">
+          {options.map(count => {
+            const cost = count * bet;
+            const covered = balance >= cost;
+            return (
+              <button
+                type="button"
+                key={count}
+                className={count === finished ? "spin" : "choice"}
+                autoFocus={count === finished}
+                disabled={!covered}
+                title={covered ? `Costs TZS ${money(cost)}` : `Costs TZS ${money(cost)}, more than your balance`}
+                onClick={() => onAnswer(count)}
+              >
+                {count} spins
+                <span className="auto-offer-cost">TZS {money(cost)}</span>
+              </button>
+            );
+          })}
         </div>
+        <button type="button" className="choice auto-offer-no" onClick={() => onAnswer(null)}>
+          No
+        </button>
       </div>
     </div>
   );
@@ -162,7 +182,7 @@ function App() {
   const [autoActive, setAutoActive] = useState(false);
   const [autoLeft, setAutoLeft] = useState(0);
   const [jackpotWin, setJackpotWin] = useState<number | null>(null);
-  const [autoOffer, setAutoOffer] = useState(false);
+  const [autoOffer, setAutoOffer] = useState<number | null>(null);
 
   const [sfx] = useState(() => new Sfx(true));
   const timers = useRef<TimerBag>({ current: [] });
@@ -412,12 +432,12 @@ function App() {
     setAutoActive(true);
   }
 
-  function answerAutoOffer(yes: boolean) {
-    setAutoOffer(false);
-    // The offer only starts when the balance covers all of its spins.
-    if (!yes || balance < AUTO_OFFER_SPINS * bet || spinning || busy.current) return;
+  function answerAutoOffer(count: number | null) {
+    setAutoOffer(null);
+    // A run only starts when the balance covers all of its spins.
+    if (count === null || balance < count * bet || spinning || busy.current) return;
     setConfirmReset(false);
-    setAutoLeft(AUTO_OFFER_SPINS);
+    setAutoLeft(count);
     setAutoActive(true);
   }
 
@@ -433,7 +453,7 @@ function App() {
     const id = window.setTimeout(() => {
       if (autoLeft <= 0) {
         setAutoActive(false);
-        setAutoOffer(true);
+        setAutoOffer(autoSpins);
         return;
       }
       if (balance < bet && freeSpins === 0) {
@@ -540,7 +560,9 @@ function App() {
         </div>
       </header>
 
-      {autoOffer && <AutoOffer bet={bet} balance={balance} onAnswer={answerAutoOffer} />}
+      {autoOffer !== null && (
+        <AutoOffer finished={autoOffer} bet={bet} balance={balance} onAnswer={answerAutoOffer} />
+      )}
       {jackpotWin !== null && <JackpotOverlay amount={jackpotWin} onClose={() => setJackpotWin(null)} />}
       <div className="toasts" aria-live="polite">
         {toasts.map(toast => (
