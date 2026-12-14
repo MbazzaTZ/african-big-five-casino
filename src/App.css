@@ -1377,3 +1377,10 @@ button:disabled {
 .animal-actions .animal-result {
   max-width: 28rem;
 }
+
+/* Count of chosen segments out of the maximum. */
+.segment-count {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ochre-strong);
+}

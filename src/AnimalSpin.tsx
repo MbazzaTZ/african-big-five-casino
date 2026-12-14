@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import {
+  MAX_SELECTIONS,
   MAX_STAKE,
   MIN_STAKE,
   WHEEL,
@@ -240,6 +241,9 @@ export function AnimalSpin({
       </div>
 
       <div className="animal-controls">
+        <p className="segment-count" aria-live="polite">
+          Segments {stakes.length}/{MAX_SELECTIONS} · {MAX_SELECTIONS - stakes.length} remaining
+        </p>
         {stakes.length === 0 ? (
           <p className="stake-empty">No segments chosen. Tap a segment on the wheel.</p>
         ) : (
