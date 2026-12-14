@@ -13,8 +13,8 @@ import {
   type Evaluation,
 } from "./engine/game";
 import { AUTO_COUNTS, BETS, GAMES, SPEEDS, createSessionStore, type AnimalResult, type GameId, type Session } from "./engine/session";
-import { MAX_SELECTIONS, MIN_STAKE, animalById, type AnimalStake } from "./engine/animal";
-import { AnimalSpin } from "./AnimalSpin";
+import { MAX_SELECTIONS, MIN_STAKE, WHEEL_SIZE, animalById, type AnimalStake } from "./engine/animal";
+import { AnimalSpin, type WheelTurn } from "./AnimalSpin";
 import { buildSpinSchedule } from "./engine/animalSchedule";
 import { Sfx } from "./sound";
 import "./App.css";
@@ -189,6 +189,7 @@ function App() {
   const [jackpotWin, setJackpotWin] = useState<number | null>(null);
   const [autoOffer, setAutoOffer] = useState<number | null>(null);
   const [animalHighlight, setAnimalHighlight] = useState<number | null>(null);
+  const [animalTurn, setAnimalTurn] = useState<WheelTurn>({ deg: 0, ms: 0, ease: "linear" });
   const [animalSpinning, setAnimalSpinning] = useState(false);
   // Selections shown while their saves are still queued. Cleared once every save has settled.
   const [animalDraft, setAnimalDraft] = useState<AnimalStake[] | null>(null);
@@ -497,10 +498,23 @@ function App() {
     const steps = buildSpinSchedule(from, target);
     setAnimalHighlight(from);
     sfx.wheelSpin(steps.map(step => step.atMs));
-    for (const step of steps) {
-      timers.current.current.push(window.setTimeout(() => setAnimalHighlight(step.segment), step.atMs));
-    }
-    timers.current.current.push(window.setTimeout(onDone, steps[steps.length - 1].atMs + 150));
+    const segmentDeg = 360 / WHEEL_SIZE;
+    steps.forEach((step, k) => {
+      // Each step turns the wheel one segment, so the pointer segment is the one at the top.
+      // The move lasts until the next step; the last one eases out to a stop.
+      const last = k === steps.length - 1;
+      const endAt = last ? step.atMs + 300 : steps[k + 1].atMs;
+      const turn: WheelTurn = {
+        deg: -(from + k + 1) * segmentDeg,
+        ms: endAt - step.atMs,
+        ease: last ? "cubic-bezier(0.2, 0.6, 0.3, 1)" : "linear",
+      };
+      timers.current.current.push(window.setTimeout(() => {
+        setAnimalHighlight(step.segment);
+        setAnimalTurn(turn);
+      }, step.atMs));
+    });
+    timers.current.current.push(window.setTimeout(onDone, steps[steps.length - 1].atMs + 350));
   }
 
   function announceAnimal(outcome: AnimalResult) {
@@ -526,6 +540,8 @@ function App() {
     const total = stakes.reduce((sum, stake) => sum + stake.amount, 0);
     if (!stakes.length || session.balance < total) return;
     busy.current = true;
+    // Start the wheel from the segment under the pointer now, so nothing jumps when the spin begins.
+    setAnimalTurn({ deg: -(session.animal.result?.segment ?? 0) * (360 / WHEEL_SIZE), ms: 0, ease: "linear" });
     setAnimalSpinning(true);
     const update = await updateSession(sessionStore.spinAnimal(session.revision, stakes));
     const outcome = update?.state.animal.result;
@@ -718,6 +734,7 @@ function App() {
           stakes={animalStakes}
           result={animalResult}
           highlight={animalSpinning ? animalHighlight : null}
+          turn={animalSpinning ? animalTurn : { deg: -(animalResult?.segment ?? 0) * (360 / WHEEL_SIZE), ms: 0, ease: "linear" }}
           spinning={animalSpinning}
           saving={animalDraft !== null}
           locked={unavailable}

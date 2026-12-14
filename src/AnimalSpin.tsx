@@ -12,6 +12,13 @@ import {
 import type { AnimalResult } from "./engine/session";
 
 const money = (value: number) => value.toLocaleString("en-US");
+
+/** How the wheel is turned: its angle, and the time and easing of the move to it. */
+export interface WheelTurn {
+  deg: number;
+  ms: number;
+  ease: string;
+}
 const QUICK_ADDS = [100, 300, 500, 1000] as const;
 
 interface AnimalSpinProps {
@@ -20,6 +27,8 @@ interface AnimalSpinProps {
   result: AnimalResult | null;
   /** Segment under the pointer: the moving highlight while spinning, else the stored result. */
   highlight: number | null;
+  /** Wheel angle. Segment n sits under the pointer when the angle is -n × segment size. */
+  turn: WheelTurn;
   spinning: boolean;
   /** True while a stake change is still being saved. */
   saving: boolean;
@@ -118,6 +127,7 @@ export function AnimalSpin({
   stakes,
   result,
   highlight,
+  turn,
   spinning,
   saving,
   locked,
@@ -156,7 +166,12 @@ export function AnimalSpin({
         <div className="wheel-pointer" aria-hidden="true" />
         <div
           className="wheel"
-          style={{ background: `conic-gradient(from -${segmentDeg / 2}deg, ${ring})`, "--seg-deg": `${segmentDeg}deg` } as CSSProperties}
+          style={{
+            background: `conic-gradient(from -${segmentDeg / 2}deg, ${ring})`,
+            "--seg-deg": `${segmentDeg}deg`,
+            transform: `rotate(${turn.deg}deg)`,
+            transition: `transform ${turn.ms}ms ${turn.ease}`,
+          } as CSSProperties}
         >
           {WHEEL.map((_, i) => {
             const animal = segmentAnimal(i);
@@ -182,7 +197,15 @@ export function AnimalSpin({
               </div>
             );
           })}
-          <div className="wheel-center" aria-live="polite">
+          <div
+            className="wheel-center"
+            aria-live="polite"
+            style={{
+              // Counter-turn so the centre label stays upright while the wheel moves.
+              transform: `translate(-50%, -50%) rotate(${-turn.deg}deg)`,
+              transition: `transform ${turn.ms}ms ${turn.ease}`,
+            }}
+          >
             {spinning ? "Spinning" : result ? animalById(result.winner)!.name : "Animal Spin"}
           </div>
         </div>
