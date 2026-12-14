@@ -262,13 +262,13 @@ describe("Animal Spin in the saved game", () => {
     expect(state.balance).toBe(9900);
   });
 
-  it("keeps the selection and game across a reset, and clears Animal Spin results", async () => {
+  it("clears results and stakes on reset, and keeps the chosen game", async () => {
     const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
     const { revision } = await store.load();
     const { state: selected } = await store.setAnimalStakes([{ segment: WHEEL.indexOf("lion"), amount: 100 }]);
     const { state: played } = await store.spinAnimal(selected.revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }]);
     const { state } = await store.reset(played.revision);
-    expect(state).toMatchObject({ balance: 10000, animal: { result: null, history: [], stakes: [{ segment: WHEEL.indexOf("lion"), amount: 100 }] } });
+    expect(state).toMatchObject({ balance: 10000, animal: { result: null, history: [], stakes: [] } });
     expect(revision).toBe(0);
   });
 

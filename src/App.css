@@ -1181,3 +1181,160 @@ button:disabled {
     width: 12%;
   }
 }
+
+/* Animal Spin layout: wider container, styled stake panel. */
+.animal-game {
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  gap: 2.25rem;
+  padding: 1.5rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.animal-controls {
+  gap: 1rem;
+  align-content: start;
+}
+
+.stake-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stake-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  border: 1px solid rgba(233, 217, 178, 0.22);
+  border-radius: var(--radius);
+  background: var(--ink-sunk);
+}
+
+.stake-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.stake-head strong {
+  color: var(--ochre-strong);
+  font-weight: 600;
+}
+
+.stake-remove {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font: inherit;
+  line-height: 1;
+  color: var(--grass);
+  background: transparent;
+  border: 1px solid rgba(233, 217, 178, 0.3);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.stake-input {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.stake-input label {
+  font-size: 0.8rem;
+  color: var(--grass);
+  opacity: 0.8;
+}
+
+.stake-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  color: var(--grass);
+  background: var(--ink-raised);
+  border: 1px solid rgba(233, 217, 178, 0.3);
+  border-radius: var(--radius);
+}
+
+.stake-input input:focus-visible {
+  outline: 2px solid var(--ochre-strong);
+  outline-offset: 1px;
+}
+
+.stake-apply,
+.stake-quick button {
+  padding: 0.4rem 0.7rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--grass);
+  background: transparent;
+  border: 1px solid rgba(233, 217, 178, 0.3);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.stake-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.stake-apply:disabled,
+.stake-quick button:disabled,
+.stake-remove:disabled,
+.stake-input input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.stake-pays {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ochre-strong);
+}
+
+.stake-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--loss);
+}
+
+.stake-empty {
+  margin: 0;
+  padding: 1rem;
+  text-align: center;
+  color: var(--grass);
+  opacity: 0.8;
+  border: 1px dashed rgba(233, 217, 178, 0.25);
+  border-radius: var(--radius);
+}
+
+.stake-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(233, 217, 178, 0.18);
+  font-size: 1rem;
+}
+
+.stake-total strong {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.25rem;
+  color: var(--ochre-strong);
+}
+
+@media (max-width: 760px) {
+  .animal-game {
+    grid-template-columns: 1fr;
+    padding: 1rem;
+    gap: 1.25rem;
+  }
+}

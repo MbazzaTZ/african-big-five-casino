@@ -424,9 +424,10 @@ function App() {
   }
 
   async function reset() {
-    if (!session || storageError || spinning || busy.current) return;
+    if (!session || storageError || spinning || animalSpinning || busy.current) return;
     if (!confirmReset) {
       setConfirmReset(true);
+      pushToast("info", "Tap reset again", "Starts again with TZS 10,000. Expires in 3 seconds.");
       return;
     }
     setConfirmReset(false);
@@ -670,7 +671,7 @@ function App() {
             className={`icon-button ${confirmReset ? "danger" : ""}`}
             aria-label={confirmReset ? "Confirm reset to 10,000 credits" : "Reset demo credits"}
             title={confirmReset ? "Click again to confirm" : "Reset demo credits"}
-            disabled={unavailable || spinning}
+            disabled={unavailable || spinning || animalSpinning}
             onClick={reset}
           >
             <RotateCcw aria-hidden="true" />

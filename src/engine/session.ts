@@ -244,7 +244,8 @@ export function createSessionStore(
           freeSpins,
           history,
           totals,
-          animal: { ...initialAnimal(), stakes: state.animal.stakes },
+          // Stakes belong to the old balance, so they are cleared too.
+          animal: initialAnimal(),
         };
       });
     },
