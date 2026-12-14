@@ -1,0 +1,748 @@
+﻿/* African Big Five Casino: dusk-savanna palette, one accent, one radius. */
+
+:root {
+  --ink: #17110b;          /* wet earth */
+  --ink-raised: #221a11;   /* surfaces */
+  --ink-sunk: #0f0a06;     /* wells: reels, tables */
+  --grass: #e9d9b2;        /* primary text */
+  --grass-dim: #a89a7a;    /* secondary text */
+  --ochre: #d99a2b;        /* the one accent */
+  --ochre-strong: #f0be5a;
+  --acacia: #3d4a2e;       /* quiet structure */
+  --profit: #8fc27a;
+  --loss: #e07a5f;
+  --even: #d9b96a;
+  --radius: 6px;
+  --rule: #e9d9b233;
+
+  color-scheme: dark;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  color: var(--grass);
+  background: var(--ink);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background:
+    linear-gradient(rgba(23, 17, 11, 0.86), rgba(23, 17, 11, 0.94)),
+    url("/images/background.jpg") center / cover fixed,
+    var(--ink);
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+/* ---------- Controls ---------- */
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  background: transparent;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--ochre);
+  color: var(--ochre-strong);
+}
+
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--ochre-strong);
+  outline-offset: 3px;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.icon-button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-button.danger {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+
+/* ---------- Layout ---------- */
+
+.casino {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 20px 24px 32px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.brand-logo {
+  display: block;
+  width: 120px;
+  max-height: 80px;
+  object-fit: contain;
+}
+
+.tools {
+  display: flex;
+  gap: 8px;
+}
+
+
+/* ---------- Ledger: balance is the one large figure ---------- */
+
+.ledger {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 32px;
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ledger-label {
+  display: block;
+  font-size: 13px;
+  color: var(--grass-dim);
+}
+
+.ledger-balance {
+  display: block;
+  margin-top: 4px;
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(34px, 6vw, 54px);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--grass);
+}
+
+.ledger-side {
+  display: flex;
+  gap: 28px;
+}
+
+.ledger-side dt {
+  font-size: 13px;
+  color: var(--grass-dim);
+}
+
+.ledger-side dd {
+  margin-top: 4px;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Machine ---------- */
+
+.machine {
+  display: grid;
+  gap: 18px;
+}
+
+.reels {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--ink-sunk);
+  border: 1px solid var(--rule);
+}
+
+.symbol {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1.15;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ink-raised);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  transition: outline-color 0.2s ease;
+}
+
+.symbol-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 4px 4px 22px;
+  box-sizing: border-box;
+  user-select: none;
+  pointer-events: none;
+  transition: transform 0.25s ease;
+}
+
+.symbol-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--grass-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.symbol.rolling .symbol-image {
+  animation: reel 0.13s linear infinite alternate;
+}
+
+/* Winning cells are marked with a single outline and a slight lift. */
+.symbol.winner {
+  outline-color: var(--ochre-strong);
+}
+
+.symbol.winner .symbol-image {
+  transform: scale(1.05);
+}
+
+@keyframes reel {
+  from { transform: translateY(-8px); filter: blur(1.5px); }
+  to   { transform: translateY(8px);  filter: blur(2px); }
+}
+
+.result {
+  min-height: 28px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--grass);
+}
+
+.win-list {
+  display: grid;
+  gap: 4px;
+  margin: -8px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-size: 14px;
+  color: var(--profit);
+}
+
+/* ---------- Controls row ---------- */
+
+/* Labels sit on one row, buttons on the next. Spin is centred on the button row. */
+.controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 8px;
+}
+
+.control-label {
+  font-size: 13px;
+  color: var(--grass-dim);
+  align-self: end;
+}
+
+.bet-label    { grid-column: 1; grid-row: 1; }
+.bet-choices  { grid-column: 1; grid-row: 2; }
+.spin         { grid-column: 2; grid-row: 2; }
+.speed-label  { grid-column: 3; grid-row: 1; }
+.speed-choices{ grid-column: 3; grid-row: 2; }
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choice {
+  padding: 9px 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.choice.selected {
+  border-color: var(--ochre);
+  background: var(--ochre);
+  color: var(--ink);
+}
+
+.choice.selected:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--ochre-strong);
+}
+
+/* The spin button is the one solid, large control on screen. */
+.spin {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--ochre);
+  color: var(--ink);
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  justify-self: center;
+}
+
+.spin:hover:not(:disabled) {
+  background: var(--ochre-strong);
+  color: var(--ink);
+}
+
+.spin:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ---------- Panels ---------- */
+
+.panel {
+  margin-top: 24px;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--rule);
+}
+
+.panel h2 {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  font-size: 22px;
+  margin-bottom: 8px;
+}
+
+.panel-note {
+  margin-bottom: 14px;
+  font-size: 14px;
+  color: var(--grass-dim);
+}
+
+.paytable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paytable th,
+.paytable td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+
+.paytable td {
+  text-align: right;
+}
+
+.paytable th[scope="col"]:not(:first-child),
+.paytable td {
+  text-align: right;
+}
+
+.paytable tbody th {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.paytable-image {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+/* ---------- Spin history ---------- */
+
+.history-panel > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0 16px;
+  cursor: pointer;
+  list-style: none;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.history-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.history-panel > summary::after {
+  content: "Show";
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--grass-dim);
+}
+
+.history-panel[open] > summary::after {
+  content: "Hide";
+}
+
+.history-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.history-summary dt {
+  font-size: 13px;
+  color: var(--grass-dim);
+}
+
+.history-summary dd {
+  margin-top: 4px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-scroll {
+  overflow-x: auto;
+}
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-table th,
+.history-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.history-table th:first-child,
+.history-table td:first-child,
+.history-table th:last-child,
+.history-table td:last-child {
+  text-align: left;
+}
+
+.history-table th {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--grass-dim);
+}
+
+.history-table .empty-history {
+  padding: 24px 0;
+  text-align: left;
+  color: var(--grass-dim);
+}
+
+
+.profit { color: var(--profit); }
+.loss   { color: var(--loss); }
+.even   { color: var(--even); }
+
+
+/* ---------- Toasts ---------- */
+
+.toasts {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: min(92vw, 340px);
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--grass-dim);
+  background: var(--ink-raised);
+  animation: toast-in 0.2s ease-out;
+}
+
+.toast strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.toast span {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--grass-dim);
+}
+
+.toast-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast.win  { border-left-color: var(--profit); }
+.toast.gold { border-left-color: var(--ochre-strong); }
+.toast.warn { border-left-color: var(--loss); }
+.toast.info { border-left-color: var(--grass-dim); }
+
+.toast-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 768px) {
+  .casino {
+    padding: 14px 14px 28px;
+  }
+
+  .brand-logo {
+    width: 96px;
+  }
+
+  .tools {
+    gap: 4px;
+  }
+
+  .icon-button {
+    width: 38px;
+    height: 38px;
+  }
+
+
+  .ledger {
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+  }
+
+  .ledger-side {
+    width: 100%;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .reels {
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .symbol {
+    aspect-ratio: 0.95;
+  }
+
+  .symbol-name {
+    font-size: 9px;
+    height: 18px;
+  }
+
+  .symbol-image {
+    padding-bottom: 18px;
+  }
+
+  .controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .bet-label,
+  .bet-choices,
+  .spin,
+  .speed-label,
+  .speed-choices {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .spin {
+    justify-self: center;
+  }
+
+  .spin {
+    width: 92px;
+    height: 92px;
+    font-size: 18px;
+    order: 0;
+  }
+
+  .choices {
+    flex-wrap: nowrap;
+  }
+
+  .choice {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 4px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .history-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .paytable th,
+  .paytable td {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+
+  .paytable-image {
+    width: 28px;
+    height: 28px;
+  }
+
+  .history-table th,
+  .history-table td {
+    padding: 8px 4px;
+    font-size: 12px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+
+  .spin {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Footer ---------- */
+
+.site-footer {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--grass-dim);
+  text-align: center;
+}
+
+/* ---------- Auto spins ---------- */
+
+.auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.auto .control-label {
+  align-self: center;
+}
+
+.auto-toggle {
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (max-width: 768px) {
+  .auto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auto .choices {
+    flex-wrap: nowrap;
+  }
+
+  .auto .choice {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .auto-toggle {
+    width: 100%;
+    min-height: 48px;
+  }
+}
+
+.auto-advice {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--grass-dim);
+}
+
+.auto-advice.denied {
+  color: var(--loss);
+}
