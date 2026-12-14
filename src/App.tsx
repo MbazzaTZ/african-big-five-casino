@@ -478,7 +478,7 @@ function App() {
       return;
     }
     if (current.length >= MAX_SELECTIONS) {
-      pushToast("warn", "Choose up to 5", "Remove a symbol before adding another.");
+      pushToast("warn", `Choose up to ${MAX_SELECTIONS}`, "Remove a symbol before adding another.");
       return;
     }
     saveAnimalStakes([...current, { id, amount: MIN_STAKE }]);

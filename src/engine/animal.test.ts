@@ -72,6 +72,24 @@ describe("Animal Spin engine", () => {
     expect(spinAnimalWheel(at100("lion"), landOn("lion"))).toMatchObject({ freeSpins: 0 });
   });
 
+  it("spreads copies of each symbol at least three segments apart", () => {
+    for (const animal of ANIMALS) {
+      const positions = WHEEL.flatMap((id, i) => (id === animal.id ? [i] : []));
+      if (positions.length < 2) continue;
+      for (let i = 0; i < positions.length; i++) {
+        const next = positions[(i + 1) % positions.length];
+        const gap = (next - positions[i] + WHEEL_SIZE) % WHEEL_SIZE;
+        expect(gap).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("allows up to three symbols per spin", () => {
+    expect(MAX_SELECTIONS).toBe(3);
+    expect(normalizeSelections(["lion", "rhino", "free"])).toHaveLength(3);
+    expect(() => normalizeSelections(["lion", "rhino", "free", "gold"])).toThrow(RangeError);
+  });
+
   it("totals the stakes", () => {
     expect(animalStake(at100("lion"))).toBe(100);
     expect(animalStake([{ id: "lion", amount: 300 }, { id: "gold", amount: 1200 }])).toBe(1500);

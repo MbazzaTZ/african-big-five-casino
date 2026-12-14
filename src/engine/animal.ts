@@ -1,5 +1,5 @@
 /**
- * Animal Spin: pick one or more symbols, spin a 30-segment wheel, and win if the
+ * Animal Spin: pick up to three symbols, spin a 30-segment wheel, and win if the
  * landed symbol was selected.
  *
  * Demo paytable (no approved Animal Spin paytable exists in this repo). Each symbol
@@ -15,7 +15,7 @@
 
 export const ANIMAL_RTP_TARGET = 0.92;
 export const FREE_SPIN_AWARD = 5;
-export const MAX_SELECTIONS = 5;
+export const MAX_SELECTIONS = 3;
 
 export const ANIMALS = [
   { id: "lion", name: "Simba", segments: 2, multiplier: 13.8, freeSpins: 0 },
@@ -36,13 +36,13 @@ export const WHEEL_SIZE = ANIMALS.reduce((sum, animal) => sum + animal.segments,
 
 /**
  * Segment order on the wheel. Each symbol appears as many times as its segment
- * count, scattered in a fixed random order (generated once with a seeded shuffle).
+ * count. Copies are spread apart (at least 3 segments) in a fixed random order.
  * A fixed order keeps a saved result identical after a refresh.
  */
 export const WHEEL: readonly AnimalId[] = [
-  "elephant", "gold", "buffalo", "silver", "silver", "free", "buffalo", "leopard", "leopard", "buffalo",
-  "rhino", "rhino", "rhino", "diamond", "buffalo", "elephant", "lion", "buffalo", "silver", "buffalo",
-  "free", "free", "gold", "leopard", "leopard", "lion", "free", "rhino", "rhino", "elephant",
+  "leopard", "buffalo", "rhino", "silver", "free", "buffalo", "leopard", "free", "gold", "elephant",
+  "lion", "rhino", "silver", "free", "buffalo", "gold", "leopard", "buffalo", "rhino", "leopard",
+  "free", "diamond", "elephant", "rhino", "buffalo", "silver", "lion", "rhino", "buffalo", "elephant",
 ];
 
 export type AnimalRng = () => number;
