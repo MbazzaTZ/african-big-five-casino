@@ -38,6 +38,14 @@ interface AnimalSpinProps {
   /** Sets one segment's stake. The caller saves it and checks the balance. */
   onAmount: (segment: number, amount: number) => boolean;
   onSpin: () => void;
+  autoCounts: readonly number[];
+  autoCount: number;
+  autoActive: boolean;
+  autoLeft: number;
+  autoAllowed: boolean;
+  onAutoCount: (count: number) => void;
+  onAutoStart: () => void;
+  onAutoStop: () => void;
 }
 
 /** One selected segment: its stake box, quick adds and remove button. */
@@ -130,10 +138,18 @@ export function AnimalSpin({
   onToggle,
   onAmount,
   onSpin,
+  autoCounts,
+  autoCount,
+  autoActive,
+  autoLeft,
+  autoAllowed,
+  onAutoCount,
+  onAutoStart,
+  onAutoStop,
 }: AnimalSpinProps) {
   const total = stakes.reduce((sum, stake) => sum + stake.amount, 0);
-  const pickLocked = locked || spinning || saving;
-  const canSpin = !locked && !spinning && !saving && stakes.length > 0 && balance >= total;
+  const pickLocked = locked || spinning || saving || autoActive;
+  const canSpin = !locked && !spinning && !saving && !autoActive && stakes.length > 0 && balance >= total;
   const segmentDeg = 360 / WHEEL_SIZE;
   const chosen = new Set(stakes.map(stake => stake.segment));
 
@@ -236,6 +252,38 @@ export function AnimalSpin({
         </button>
 
         {winText && !spinning && <p className="stake-pays animal-win">{winText}</p>}
+        <div className="auto" role="group" aria-labelledby="animal-auto-label">
+          <span className="control-label" id="animal-auto-label">Auto spins</span>
+          <div className="auto-counts">
+            {autoCounts.map(count => (
+              <button
+                key={count}
+                type="button"
+                disabled={locked || autoActive}
+                aria-pressed={autoCount === count}
+                className={autoCount === count ? "choice selected" : "choice"}
+                onClick={() => onAutoCount(count)}
+              >
+                {count}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={autoActive ? "choice auto-toggle selected" : "choice auto-toggle"}
+            aria-pressed={autoActive}
+            disabled={!autoActive && (locked || spinning || saving || !autoAllowed)}
+            onClick={autoActive ? onAutoStop : onAutoStart}
+          >
+            {autoActive ? `Stop auto (${autoLeft} left)` : "Auto"}
+          </button>
+          {!autoActive && (
+            <p className="stake-pays">
+              {autoCount} spins cost TZS {money(autoCount * total)}. {autoAllowed ? "" : "Stakes need more balance than you have."}
+            </p>
+          )}
+        </div>
+
         <p className="result animal-result" role="status">{resultText}</p>
         </div>
       </div>

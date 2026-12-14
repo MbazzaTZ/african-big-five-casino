@@ -1422,3 +1422,19 @@ button:disabled {
 .animal-game {
   overflow-x: clip;
 }
+
+/* Animal Spin auto row: count choices and the start/stop button. */
+.animal-game .auto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.animal-game .auto-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}

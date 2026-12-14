@@ -190,6 +190,9 @@ function App() {
   const [autoOffer, setAutoOffer] = useState<number | null>(null);
   const [animalHighlight, setAnimalHighlight] = useState<number | null>(null);
   const [animalTurn, setAnimalTurn] = useState<WheelTurn>({ deg: 0, ms: 0, ease: "linear" });
+  const [animalAutoCount, setAnimalAutoCount] = useState<number>(AUTO_COUNTS[0]);
+  const [animalAutoLeft, setAnimalAutoLeft] = useState(0);
+  const [animalAutoActive, setAnimalAutoActive] = useState(false);
   const [animalSpinning, setAnimalSpinning] = useState(false);
   // Selections shown while their saves are still queued. Cleared once every save has settled.
   const [animalDraft, setAnimalDraft] = useState<AnimalStake[] | null>(null);
@@ -567,6 +570,48 @@ function App() {
     });
   }
 
+  // Animal Spin auto: repeats the current stakes. Waits briefly after each spin settles.
+  function startAnimalAuto() {
+    const stakes = session?.animal.stakes ?? [];
+    const total = stakes.reduce((sum, stake) => sum + stake.amount, 0);
+    if (!stakes.length || animalSpinning || busy.current) return;
+    if (balance < total) {
+      pushToast("warn", "Auto spins not allowed", `Stakes total TZS ${money(total)}, more than your balance.`);
+      return;
+    }
+    setAnimalAutoLeft(animalAutoCount);
+    setAnimalAutoActive(true);
+  }
+
+  function stopAnimalAuto() {
+    setAnimalAutoActive(false);
+    setAnimalAutoLeft(0);
+  }
+
+  useEffect(() => {
+    if (!animalAutoActive || animalSpinning || storageError) return;
+    // Wait briefly after each spin settles, then check the run before spinning again.
+    const timer = window.setTimeout(() => {
+      const stakes = session?.animal.stakes ?? [];
+      const total = stakes.reduce((sum, stake) => sum + stake.amount, 0);
+      if (animalAutoLeft <= 0) {
+        stopAnimalAuto();
+        pushToast("info", "Auto spins finished", "The run is complete.");
+        return;
+      }
+      if (!stakes.length || balance < total) {
+        stopAnimalAuto();
+        pushToast("warn", "Auto stopped", "Not enough credits for the next spin.");
+        return;
+      }
+      setAnimalAutoLeft(n => n - 1);
+      void spinAnimal();
+    }, 700);
+    return () => window.clearTimeout(timer);
+    // spinAnimal reads the latest session; this effect re-runs whenever the state it depends on changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animalAutoActive, animalSpinning, animalAutoLeft, balance, session, storageError]);
+
   function answerAutoOffer(count: number | null) {
     setAutoOffer(null);
     // A run only starts when the balance covers all of its spins.
@@ -687,7 +732,7 @@ function App() {
             className={`icon-button ${confirmReset ? "danger" : ""}`}
             aria-label={confirmReset ? "Confirm reset to 10,000 credits" : "Reset demo credits"}
             title={confirmReset ? "Click again to confirm" : "Reset demo credits"}
-            disabled={unavailable || spinning || animalSpinning}
+            disabled={unavailable || spinning || animalSpinning || animalAutoActive}
             onClick={reset}
           >
             <RotateCcw aria-hidden="true" />
@@ -729,7 +774,7 @@ function App() {
             type="button"
             className={game === id ? "game-tab selected" : "game-tab"}
             aria-pressed={game === id}
-            disabled={unavailable || (game !== id && (spinning || autoActive || animalSpinning || (game === "casino" && freeSpins > 0)))}
+            disabled={unavailable || (game !== id && (spinning || autoActive || animalSpinning || animalAutoActive || (game === "casino" && freeSpins > 0)))}
             onClick={() => chooseGame(id)}
           >
             {id === "casino" ? (freeSpins > 0 ? `Casino · ${freeSpins} free` : "Casino") : "Animal Spin"}
@@ -750,6 +795,14 @@ function App() {
           onToggle={toggleAnimal}
           onAmount={setAnimalAmount}
           onSpin={() => void spinAnimal()}
+          autoCounts={AUTO_COUNTS}
+          autoCount={animalAutoCount}
+          autoActive={animalAutoActive}
+          autoLeft={animalAutoLeft}
+          autoAllowed={(session?.animal.stakes.length ?? 0) > 0 && animalStakes.reduce((sum, stake) => sum + stake.amount, 0) <= balance}
+          onAutoCount={setAnimalAutoCount}
+          onAutoStart={startAnimalAuto}
+          onAutoStop={stopAnimalAuto}
         />
       ) : (
       <>
