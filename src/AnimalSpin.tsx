@@ -74,10 +74,6 @@ function StakeRow({
     onAmount(stake.segment, value);
   }
 
-  const pays = animal.freeSpins > 0
-    ? `${animal.freeSpins} free Casino spins if it lands`
-    : `Pays TZS ${money(segmentPayout(stake.segment, stake.amount))} if it lands`;
-
   return (
     <li className="stake-row">
       <div className="stake-head">
@@ -115,7 +111,6 @@ function StakeRow({
           </button>
         ))}
       </div>
-      <p className="stake-pays">{pays}</p>
       {error && <p className="stake-error" role="alert">{error}</p>}
     </li>
   );
@@ -140,6 +135,23 @@ export function AnimalSpin({
   const canSpin = !locked && !spinning && !saving && stakes.length > 0 && balance >= total;
   const segmentDeg = 360 / WHEEL_SIZE;
   const chosen = new Set(stakes.map(stake => stake.segment));
+
+  // One summary line for all stakes: only one segment can land, so show the range it could pay.
+  const cashPayouts = stakes
+    .filter(stake => segmentAnimal(stake.segment).freeSpins === 0)
+    .map(stake => segmentPayout(stake.segment, stake.amount));
+  const hasFree = stakes.some(stake => segmentAnimal(stake.segment).freeSpins > 0);
+  const low = cashPayouts.length ? Math.min(...cashPayouts) : 0;
+  const high = cashPayouts.length ? Math.max(...cashPayouts) : 0;
+  let winText = "";
+  if (stakes.length) {
+    const parts: string[] = [];
+    if (cashPayouts.length) {
+      parts.push(low === high ? `Pays TZS ${money(low)} if it lands` : `Pays TZS ${money(low)} to TZS ${money(high)} if it lands`);
+    }
+    if (hasFree) parts.push("Free segments give 5 Casino spins");
+    winText = parts.join(". ");
+  }
 
   // Alternate two background tones around the ring.
   const ring = Array.from({ length: WHEEL_SIZE }, (_, i) =>
@@ -222,6 +234,7 @@ export function AnimalSpin({
           {spinning ? "Wait" : "Spin"}
         </button>
 
+        {winText && !spinning && <p className="stake-pays animal-win">{winText}</p>}
         <p className="result animal-result" role="status">{resultText}</p>
         </div>
       </div>
