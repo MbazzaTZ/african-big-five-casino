@@ -252,9 +252,10 @@ export function createSessionStore(
     /** Saves the Animal Spin stakes. Invalid stakes leave the state unchanged. */
     setAnimalStakes(stakes: readonly AnimalStake[]) {
       return transact(state => {
+        // An empty list is valid: it is what remains after removing the last segment.
         let chosen: AnimalStake[];
         try {
-          chosen = normalizeStakes(stakes);
+          chosen = stakes.length === 0 ? [] : normalizeStakes(stakes);
         } catch {
           return state;
         }

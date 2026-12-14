@@ -262,6 +262,14 @@ describe("Animal Spin in the saved game", () => {
     expect(state.balance).toBe(9900);
   });
 
+  it("lets the last stake be removed by saving an empty list", async () => {
+    const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
+    const { state: set } = await store.setAnimalStakes([{ segment: 1, amount: 700 }]);
+    const { state: cleared } = await store.setAnimalStakes([]);
+    expect(set.animal.stakes).toEqual([{ segment: 1, amount: 700 }]);
+    expect(cleared.animal.stakes).toEqual([]);
+  });
+
   it("clears results and stakes on reset, and keeps the chosen game", async () => {
     const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
     const { revision } = await store.load();
