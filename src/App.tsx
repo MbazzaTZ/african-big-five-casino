@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX, Bell, BellOff, RotateCcw, Info, X } from "lucide-react";
 import {
   COLS,
@@ -13,18 +13,13 @@ import {
   type Evaluation,
 } from "./engine/game";
 import { AUTO_COUNTS, BETS, GAMES, SPEEDS, createSessionStore, type AnimalResult, type GameId, type Session } from "./engine/session";
-import { MAX_SELECTIONS, MIN_STAKE, WHEEL_SIZE, animalById, type AnimalStake } from "./engine/animal";
+import { MAX_SELECTIONS, MIN_STAKE, animalById, type AnimalStake } from "./engine/animal";
 import { AnimalSpin } from "./AnimalSpin";
+import { buildSpinSchedule } from "./engine/animalSchedule";
 import { Sfx } from "./sound";
 import "./App.css";
 
 const TOAST_MS = 3500;
-/** Highlight timing for the Animal Spin wheel: delay between steps, from fast to slow. */
-const ANIMAL_TIMING = {
-  Normal: { minMs: 50, maxMs: 220 },
-  Quick: { minMs: 25, maxMs: 110 },
-  Turbo: { minMs: 10, maxMs: 45 },
-} as const;
 /** Counts offered when an auto run ends. The finished run's count is always included. */
 const AUTO_OFFER_OPTIONS = [10, 20, 30] as const;
 
@@ -497,19 +492,14 @@ function App() {
   }
 
   // Moves the highlight around the wheel, slowing down, and stops on the target segment.
+  /** Moves the pointer through the spin schedule, ending on the stored segment. */
   function runAnimalHighlight(target: number, from: number, onDone: () => void) {
-    const { minMs, maxMs } = ANIMAL_TIMING[speed];
-    const steps = 3 * WHEEL_SIZE + ((target - from + WHEEL_SIZE) % WHEEL_SIZE);
-    const tick = (step: number) => {
-      setAnimalHighlight((from + step) % WHEEL_SIZE);
-      if (step >= steps) {
-        onDone();
-        return;
-      }
-      const progress = step / steps;
-      timers.current.current.push(window.setTimeout(() => tick(step + 1), minMs + (maxMs - minMs) * progress * progress));
-    };
-    tick(0);
+    const steps = buildSpinSchedule(from, target);
+    setAnimalHighlight(from);
+    for (const step of steps) {
+      timers.current.current.push(window.setTimeout(() => setAnimalHighlight(step.segment), step.atMs));
+    }
+    timers.current.current.push(window.setTimeout(onDone, steps[steps.length - 1].atMs + 150));
   }
 
   function announceAnimal(outcome: AnimalResult) {

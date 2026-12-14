@@ -1,5 +1,5 @@
 /**
- * Animal Spin: tap up to three segments on a 30-segment wheel and set a stake on
+ * Animal Spin: tap up to eight segments on a 30-segment wheel and set a stake on
  * each. A stake wins only if the wheel stops on that exact segment.
  *
  * Demo paytable (no approved Animal Spin paytable exists in this repo):
@@ -12,7 +12,7 @@
 
 export const ANIMAL_RTP_TARGET = 0.92;
 export const FREE_SPIN_AWARD = 5;
-export const MAX_SELECTIONS = 3;
+export const MAX_SELECTIONS = 8;
 export const MIN_STAKE = 100;
 export const MAX_STAKE = 1_000_000;
 

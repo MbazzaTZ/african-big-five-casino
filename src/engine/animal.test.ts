@@ -94,10 +94,10 @@ describe("Animal Spin engine", () => {
     expect(animalStake([stake(0, 300), stake(5, 1200)])).toBe(1500);
   });
 
-  it("allows up to three segments per spin", () => {
-    expect(MAX_SELECTIONS).toBe(3);
-    expect(normalizeStakes([stake(0), stake(1), stake(2)])).toHaveLength(3);
-    expect(() => normalizeStakes([stake(0), stake(1), stake(2), stake(3)])).toThrow(RangeError);
+  it("allows up to eight segments per spin", () => {
+    expect(MAX_SELECTIONS).toBe(8);
+    expect(normalizeStakes([0, 1, 2, 3, 4, 5, 6, 7].map(segment => stake(segment)))).toHaveLength(8);
+    expect(() => normalizeStakes([0, 1, 2, 3, 4, 5, 6, 7, 8].map(segment => stake(segment)))).toThrow(RangeError);
   });
 
   it("rejects invalid stakes and segments", () => {
