@@ -499,22 +499,31 @@ function App() {
     setAnimalHighlight(from);
     sfx.wheelSpin(steps.map(step => step.atMs));
     const segmentDeg = 360 / WHEEL_SIZE;
+    // The wheel carries a little past the winning segment, then settles back onto it.
+    const OVERSHOOT_DEG = segmentDeg * 0.5;
+    const SETTLE_AT = 260;
+    const SETTLE_MS = 200;
+    const winnerDeg = -(from + steps.length) * segmentDeg;
     steps.forEach((step, k) => {
       // Each step turns the wheel one segment, so the pointer segment is the one at the top.
-      // The move lasts until the next step; the last one eases out to a stop.
+      // The move lasts until the next step; the last one overshoots, then settles.
       const last = k === steps.length - 1;
-      const endAt = last ? step.atMs + 300 : steps[k + 1].atMs;
+      const endAt = last ? step.atMs + SETTLE_AT : steps[k + 1].atMs;
       const turn: WheelTurn = {
-        deg: -(from + k + 1) * segmentDeg,
+        deg: -(from + k + 1) * segmentDeg - (last ? OVERSHOOT_DEG : 0),
         ms: endAt - step.atMs,
-        ease: last ? "cubic-bezier(0.2, 0.6, 0.3, 1)" : "linear",
+        ease: last ? "cubic-bezier(0.2, 0.7, 0.4, 1)" : "linear",
       };
       timers.current.current.push(window.setTimeout(() => {
         setAnimalHighlight(step.segment);
         setAnimalTurn(turn);
       }, step.atMs));
     });
-    timers.current.current.push(window.setTimeout(onDone, steps[steps.length - 1].atMs + 350));
+    const lastAt = steps[steps.length - 1].atMs;
+    timers.current.current.push(window.setTimeout(() => {
+      setAnimalTurn({ deg: winnerDeg, ms: SETTLE_MS, ease: "cubic-bezier(0.4, 0, 0.2, 1)" });
+    }, lastAt + SETTLE_AT));
+    timers.current.current.push(window.setTimeout(onDone, lastAt + SETTLE_AT + SETTLE_MS + 120));
   }
 
   function announceAnimal(outcome: AnimalResult) {
