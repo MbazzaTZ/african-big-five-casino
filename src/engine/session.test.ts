@@ -184,13 +184,13 @@ describe("Animal Spin in the saved game", () => {
   it("debits the stake, pays the winner and stores the result in one step", async () => {
     const store = createSessionStore(databaseName(), noLegacy, undefined, landOn("lion"));
     const { revision } = await store.load();
-    const selected = await store.setAnimalStakes([{ id: "lion", amount: 100 }, { id: "rhino", amount: 100 }]);
-    const { state, applied } = await store.spinAnimal(selected.state.revision, [{ id: "lion", amount: 100 }, { id: "rhino", amount: 100 }]);
-    // Two symbols at TZS 100 each cost 200. Lion lands and pays 1380.
+    const selected = await store.setAnimalStakes([{ segment: WHEEL.indexOf("lion"), amount: 100 }, { segment: WHEEL.indexOf("rhino"), amount: 100 }]);
+    const { state, applied } = await store.spinAnimal(selected.state.revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }, { segment: WHEEL.indexOf("rhino"), amount: 100 }]);
+    // Two segments at TZS 100 each cost 200. Lion lands and pays 2760.
     expect(applied).toBe(true);
-    expect(state.balance).toBe(10000 - 200 + 1380);
-    expect(state.animal.result).toMatchObject({ winner: "lion", win: true, stake: 200, payout: 1380, segment: WHEEL.indexOf("lion"), round: 1 });
-    expect(state.animal.totals).toMatchObject({ spins: 1, stake: 200, payout: 1380, wins: 1 });
+    expect(state.balance).toBe(10000 - 200 + 2760);
+    expect(state.animal.result).toMatchObject({ winner: "lion", win: true, stake: 200, payout: 2760, segment: WHEEL.indexOf("lion"), round: 1 });
+    expect(state.animal.totals).toMatchObject({ spins: 1, stake: 200, payout: 2760, wins: 1 });
     expect(state.totals.spins).toBe(0); // casino totals untouched
     expect(revision).toBe(0);
   });
@@ -198,7 +198,7 @@ describe("Animal Spin in the saved game", () => {
   it("records a loss without paying out", async () => {
     const store = createSessionStore(databaseName(), noLegacy, undefined, landOn("buffalo"));
     const { revision } = await store.load();
-    const { state } = await store.spinAnimal(revision, [{ id: "lion", amount: 100 }]);
+    const { state } = await store.spinAnimal(revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }]);
     expect(state.animal.result).toMatchObject({ winner: "buffalo", win: false, payout: 0 });
     expect(state.balance).toBe(9900);
   });
@@ -207,18 +207,18 @@ describe("Animal Spin in the saved game", () => {
     // A losing draw leaves 9900. Stakes totalling 10000 are then more than the balance.
     const poor = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0.999));
     const before = await poor.load();
-    const lost = await poor.spinAnimal(before.revision, [{ id: "lion", amount: 100 }]);
+    const lost = await poor.spinAnimal(before.revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }]);
     expect(lost.state.balance).toBe(9900);
-    const { applied: noCredit, state: unchanged } = await poor.spinAnimal(lost.state.revision, [{ id: "lion", amount: 10000 }]);
+    const { applied: noCredit, state: unchanged } = await poor.spinAnimal(lost.state.revision, [{ segment: WHEEL.indexOf("lion"), amount: 10000 }]);
     expect(noCredit).toBe(false);
     expect(unchanged.balance).toBe(9900);
 
     const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
     const { revision } = await store.load();
-    const invalid = await store.spinAnimal(revision, [{ id: "dragon" as AnimalId, amount: 100 }]);
+    const invalid = await store.spinAnimal(revision, [{ segment: 99, amount: 100 }]);
     expect(invalid.applied).toBe(false);
     expect(invalid.state.balance).toBe(10000);
-    const stale = await store.spinAnimal(revision + 5, [{ id: "lion", amount: 100 }]);
+    const stale = await store.spinAnimal(revision + 5, [{ segment: WHEEL.indexOf("lion"), amount: 100 }]);
     expect(stale.applied).toBe(false);
     expect(stale.state.animal.result).toBeNull();
   });
@@ -228,13 +228,13 @@ describe("Animal Spin in the saved game", () => {
     const draw = vi.fn(withAnimalRng(0.5));
     const first = createSessionStore(name, noLegacy, undefined, draw);
     const { revision } = await first.load();
-    const { state } = await first.spinAnimal(revision, [{ id: "leopard", amount: 100 }]);
+    const { state } = await first.spinAnimal(revision, [{ segment: WHEEL.indexOf("leopard"), amount: 100 }]);
     expect(draw).toHaveBeenCalledTimes(1);
 
     const reopened = createSessionStore(name, noLegacy, undefined, draw);
     expect(await reopened.load()).toEqual(state);
     // Replaying the same revision does not debit, draw or pay again.
-    expect(await reopened.spinAnimal(revision, [{ id: "leopard", amount: 100 }])).toEqual({ state, applied: false });
+    expect(await reopened.spinAnimal(revision, [{ segment: WHEEL.indexOf("leopard"), amount: 100 }])).toEqual({ state, applied: false });
     expect(draw).toHaveBeenCalledTimes(1);
   });
 
@@ -245,18 +245,18 @@ describe("Animal Spin in the saved game", () => {
     const tabB = createSessionStore(name, noLegacy, undefined, draw);
     const { revision } = await tabA.load();
     const results = await Promise.all([
-      tabA.spinAnimal(revision, [{ id: "lion", amount: 100 }]),
-      tabB.spinAnimal(revision, [{ id: "lion", amount: 100 }]),
+      tabA.spinAnimal(revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }]),
+      tabB.spinAnimal(revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }]),
     ]);
     expect(results.filter(result => result.applied)).toHaveLength(1);
     expect(draw).toHaveBeenCalledTimes(1);
-    expect((await tabB.load()).balance).toBe(10000 - 100 + 1380);
+    expect((await tabB.load()).balance).toBe(10000 - 100 + 2760);
   });
 
   it("adds free Casino spins when Free lands, debiting only the stake", async () => {
     const store = createSessionStore(databaseName(), noLegacy, undefined, landOn("free"));
     const { revision } = await store.load();
-    const { state } = await store.spinAnimal(revision, [{ id: "free", amount: 100 }]);
+    const { state } = await store.spinAnimal(revision, [{ segment: WHEEL.indexOf("free"), amount: 100 }]);
     expect(state.animal.result).toMatchObject({ winner: "free", win: true, payout: 0, freeSpins: FREE_SPIN_AWARD });
     expect(state.freeSpins).toBe(FREE_SPIN_AWARD);
     expect(state.balance).toBe(9900);
@@ -265,10 +265,10 @@ describe("Animal Spin in the saved game", () => {
   it("keeps the selection and game across a reset, and clears Animal Spin results", async () => {
     const store = createSessionStore(databaseName(), noLegacy, undefined, withAnimalRng(0));
     const { revision } = await store.load();
-    const { state: selected } = await store.setAnimalStakes([{ id: "lion", amount: 100 }]);
-    const { state: played } = await store.spinAnimal(selected.revision, [{ id: "lion", amount: 100 }]);
+    const { state: selected } = await store.setAnimalStakes([{ segment: WHEEL.indexOf("lion"), amount: 100 }]);
+    const { state: played } = await store.spinAnimal(selected.revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }]);
     const { state } = await store.reset(played.revision);
-    expect(state).toMatchObject({ balance: 10000, animal: { result: null, history: [], stakes: [{ id: "lion", amount: 100 }] } });
+    expect(state).toMatchObject({ balance: 10000, animal: { result: null, history: [], stakes: [{ segment: WHEEL.indexOf("lion"), amount: 100 }] } });
     expect(revision).toBe(0);
   });
 

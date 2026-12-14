@@ -13,7 +13,7 @@ import {
   type Evaluation,
 } from "./engine/game";
 import { AUTO_COUNTS, BETS, GAMES, SPEEDS, createSessionStore, type AnimalResult, type GameId, type Session } from "./engine/session";
-import { MAX_SELECTIONS, MIN_STAKE, WHEEL_SIZE, animalById, type AnimalId, type AnimalStake } from "./engine/animal";
+import { MAX_SELECTIONS, MIN_STAKE, WHEEL_SIZE, animalById, type AnimalStake } from "./engine/animal";
 import { AnimalSpin } from "./AnimalSpin";
 import { Sfx } from "./sound";
 import "./App.css";
@@ -470,27 +470,28 @@ function App() {
   }
 
   /** Taps a wheel segment: adds the symbol at the minimum stake, or removes it. */
-  function toggleAnimal(id: AnimalId) {
+  /** Taps a wheel segment: adds it at the minimum stake, or removes it. */
+  function toggleAnimal(segment: number) {
     if (!session || storageError || animalSpinning || busy.current) return;
     const current = animalStakes;
-    if (current.some(stake => stake.id === id)) {
-      saveAnimalStakes(current.filter(stake => stake.id !== id));
+    if (current.some(stake => stake.segment === segment)) {
+      saveAnimalStakes(current.filter(stake => stake.segment !== segment));
       return;
     }
     if (current.length >= MAX_SELECTIONS) {
-      pushToast("warn", `Choose up to ${MAX_SELECTIONS}`, "Remove a symbol before adding another.");
+      pushToast("warn", `Choose up to ${MAX_SELECTIONS}`, "Remove a segment before adding another.");
       return;
     }
-    saveAnimalStakes([...current, { id, amount: MIN_STAKE }]);
+    saveAnimalStakes([...current, { segment, amount: MIN_STAKE }]);
   }
 
-  /** Sets one symbol's stake. Refuses amounts that the balance cannot cover. */
-  function setAnimalAmount(id: AnimalId, amount: number): boolean {
+  /** Sets one segment's stake. Refuses amounts that the balance cannot cover. */
+  function setAnimalAmount(segment: number, amount: number): boolean {
     if (!session || storageError || animalSpinning || busy.current) return false;
     const total = animalStakes.reduce((sum, stake) => sum + stake.amount, 0);
-    const current = animalStakes.find(stake => stake.id === id)?.amount ?? 0;
+    const current = animalStakes.find(stake => stake.segment === segment)?.amount ?? 0;
     if (total - current + amount > session.balance) return false;
-    saveAnimalStakes(animalStakes.map(stake => (stake.id === id ? { id, amount } : stake)));
+    saveAnimalStakes(animalStakes.map(stake => (stake.segment === segment ? { segment, amount } : stake)));
     return true;
   }
 

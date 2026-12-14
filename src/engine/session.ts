@@ -6,6 +6,7 @@ import {
   type AnimalOutcome,
   type AnimalRng,
   type AnimalStake,
+  WHEEL,
 } from "./animal";
 
 export const BETS = [100, 200, 500, 1000, 2000] as const;
@@ -107,16 +108,23 @@ function normalizeSession(saved: Partial<Session>): Session {
   };
 }
 
+/** Converts a saved stake: older saves named a symbol, newer ones name a segment. */
+function fromSaved(entry: unknown): AnimalStake {
+  const raw = (entry ?? {}) as { segment?: unknown; id?: unknown; amount?: unknown };
+  const segment = typeof raw.segment === "number" ? raw.segment : WHEEL.indexOf(raw.id as AnimalId);
+  return { segment, amount: raw.amount as number };
+}
+
 function normalizeAnimal(raw: Partial<AnimalState> | undefined, bet: number): AnimalState {
   const base = initialAnimal();
   if (!raw || typeof raw !== "object") return base;
   let stakes: AnimalStake[];
   try {
     if (Array.isArray(raw.stakes)) {
-      stakes = normalizeStakes(raw.stakes);
+      stakes = normalizeStakes(raw.stakes.map(fromSaved));
     } else if (Array.isArray((raw as { selections?: unknown }).selections)) {
-      // Saves from before per-symbol stakes: each selected symbol was staked at the shared bet.
-      const legacy = (raw as { selections: string[] }).selections.map(id => ({ id: id as AnimalId, amount: bet }));
+      // Saves from when stakes were per symbol: each symbol's stake moves to its first segment.
+      const legacy = (raw as { selections: string[] }).selections.map(id => fromSaved({ id, amount: bet }));
       stakes = normalizeStakes(legacy);
     } else {
       stakes = [];

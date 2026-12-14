@@ -1,5 +1,14 @@
 import { useState, type CSSProperties } from "react";
-import { WHEEL, WHEEL_SIZE, animalById, animalPayout, type AnimalId, type AnimalStake, MAX_STAKE, MIN_STAKE } from "./engine/animal";
+import {
+  MAX_STAKE,
+  MIN_STAKE,
+  WHEEL,
+  WHEEL_SIZE,
+  animalById,
+  segmentAnimal,
+  segmentPayout,
+  type AnimalStake,
+} from "./engine/animal";
 import type { AnimalResult } from "./engine/session";
 
 const money = (value: number) => value.toLocaleString("en-US");
@@ -15,20 +24,13 @@ interface AnimalSpinProps {
   /** True while a stake change is still being saved. */
   saving: boolean;
   locked: boolean;
-  onToggle: (id: AnimalId) => void;
-  /** Sets one symbol's stake. The caller saves it and checks the balance. */
-  onAmount: (id: AnimalId, amount: number) => boolean;
+  onToggle: (segment: number) => void;
+  /** Sets one segment's stake. The caller saves it and checks the balance. */
+  onAmount: (segment: number, amount: number) => boolean;
   onSpin: () => void;
 }
 
-/** What a stake on this symbol pays if it lands, for the stake row. */
-function payText(id: AnimalId, amount: number): string {
-  const animal = animalById(id)!;
-  if (animal.freeSpins > 0) return `${animal.freeSpins} free Casino spins if it lands`;
-  return `Pays TZS ${money(animalPayout(id, amount))} if it lands`;
-}
-
-/** One selected symbol: its stake box, quick adds and remove button. */
+/** One selected segment: its stake box, quick adds and remove button. */
 function StakeRow({
   stake,
   onAmount,
@@ -38,13 +40,14 @@ function StakeRow({
   total,
 }: {
   stake: AnimalStake;
-  onAmount: (id: AnimalId, amount: number) => boolean;
-  onRemove: (id: AnimalId) => void;
+  onAmount: (segment: number, amount: number) => boolean;
+  onRemove: (segment: number) => void;
   disabled: boolean;
   balance: number;
   total: number;
 }) {
-  const animal = animalById(stake.id)!;
+  const animal = segmentAnimal(stake.segment);
+  const label = `${animal.name} (segment ${stake.segment + 1})`;
   const [text, setText] = useState(String(stake.amount));
   const [error, setError] = useState<string | null>(null);
 
@@ -59,21 +62,25 @@ function StakeRow({
       return;
     }
     setError(null);
-    onAmount(stake.id, value);
+    onAmount(stake.segment, value);
   }
+
+  const pays = animal.freeSpins > 0
+    ? `${animal.freeSpins} free Casino spins if it lands`
+    : `Pays TZS ${money(segmentPayout(stake.segment, stake.amount))} if it lands`;
 
   return (
     <li className="stake-row">
       <div className="stake-head">
-        <strong>{animal.name}</strong>
-        <button type="button" className="stake-remove" disabled={disabled} onClick={() => onRemove(stake.id)} aria-label={`Remove ${animal.name}`}>
+        <strong>{label}</strong>
+        <button type="button" className="stake-remove" disabled={disabled} onClick={() => onRemove(stake.segment)} aria-label={`Remove ${label}`}>
           ×
         </button>
       </div>
       <div className="stake-input">
-        <label htmlFor={`stake-${stake.id}`}>TZS</label>
+        <label htmlFor={`stake-${stake.segment}`}>TZS</label>
         <input
-          id={`stake-${stake.id}`}
+          id={`stake-${stake.segment}`}
           type="text"
           inputMode="numeric"
           disabled={disabled}
@@ -92,19 +99,14 @@ function StakeRow({
           Set
         </button>
       </div>
-      <div className="stake-quick" role="group" aria-label={`Add to ${animal.name}`}>
+      <div className="stake-quick" role="group" aria-label={`Add to ${label}`}>
         {QUICK_ADDS.map(add => (
-          <button
-            type="button"
-            key={add}
-            disabled={disabled}
-            onClick={() => commit(stake.amount + add)}
-          >
+          <button type="button" key={add} disabled={disabled} onClick={() => commit(stake.amount + add)}>
             +{money(add)}
           </button>
         ))}
       </div>
-      <p className="stake-pays">{payText(stake.id, stake.amount)}</p>
+      <p className="stake-pays">{pays}</p>
       {error && <p className="stake-error" role="alert">{error}</p>}
     </li>
   );
@@ -127,6 +129,7 @@ export function AnimalSpin({
   const pickLocked = locked || spinning || saving;
   const canSpin = !locked && !spinning && !saving && stakes.length > 0 && balance >= total;
   const segmentDeg = 360 / WHEEL_SIZE;
+  const chosen = new Set(stakes.map(stake => stake.segment));
 
   // Alternate two background tones around the ring.
   const ring = Array.from({ length: WHEEL_SIZE }, (_, i) =>
@@ -136,17 +139,15 @@ export function AnimalSpin({
   let resultText = "Tap segments to choose, set each stake, then press Spin.";
   if (spinning) resultText = "Spinning…";
   else if (result) {
-    const landed = animalById(result.winner)!;
+    const landed = animalById(result.winner)!.name;
     if (result.win && result.freeSpins > 0) {
-      resultText = `${landed.name} landed. ${result.freeSpins} free Casino spins added. Open Casino to play them.`;
+      resultText = `${landed} landed. ${result.freeSpins} free Casino spins added. Open Casino to play them.`;
     } else if (result.win) {
-      resultText = `${landed.name} landed. You win TZS ${money(result.payout)}.`;
+      resultText = `${landed} landed. You win TZS ${money(result.payout)}.`;
     } else {
-      resultText = `${landed.name} landed. No win this spin.`;
+      resultText = `${landed} landed. No win this spin.`;
     }
   }
-
-  const selectedIds = new Set(stakes.map(stake => stake.id));
 
   return (
     <section className="animal-game" aria-label="Animal Spin">
@@ -156,20 +157,20 @@ export function AnimalSpin({
           className="wheel"
           style={{ background: `conic-gradient(from -${segmentDeg / 2}deg, ${ring})`, "--seg-deg": `${segmentDeg}deg` } as CSSProperties}
         >
-          {WHEEL.map((id, i) => {
-            const animal = animalById(id)!;
+          {WHEEL.map((_, i) => {
+            const animal = segmentAnimal(i);
             const isActive = highlight === i;
-            const isSelected = selectedIds.has(id);
+            const isSelected = chosen.has(i);
             const classes = ["wheel-img", isActive ? "active" : "", isSelected ? "selected" : ""].filter(Boolean).join(" ");
             return (
               <div key={i} className="wheel-seg" style={{ "--i": i } as CSSProperties}>
                 <button
                   type="button"
                   className={classes}
-                  aria-label={`${animal.name}, ${animal.freeSpins > 0 ? `${animal.freeSpins} free spins` : `pays ${animal.multiplier}×`}`}
+                  aria-label={`${animal.name}, segment ${i + 1}, ${animal.freeSpins > 0 ? `${animal.freeSpins} free spins` : "pays 27.6×"}`}
                   aria-pressed={isSelected}
                   disabled={pickLocked}
-                  onClick={() => onToggle(id)}
+                  onClick={() => onToggle(i)}
                 >
                   {animal.freeSpins > 0 ? (
                     <span className="wheel-free" aria-hidden="true">Free</span>
@@ -188,12 +189,12 @@ export function AnimalSpin({
 
       <div className="animal-controls">
         {stakes.length === 0 ? (
-          <p className="stake-empty">No symbols chosen. Tap a segment on the wheel.</p>
+          <p className="stake-empty">No segments chosen. Tap a segment on the wheel.</p>
         ) : (
           <ul className="stake-list" aria-label="Your stakes">
             {stakes.map(stake => (
               <StakeRow
-                key={`${stake.id}:${stake.amount}`}
+                key={`${stake.segment}:${stake.amount}`}
                 stake={stake}
                 disabled={pickLocked}
                 balance={balance}
