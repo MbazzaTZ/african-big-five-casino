@@ -3,39 +3,18 @@ import { Volume2, VolumeX, Bell, BellOff, RotateCcw, Info, X } from "lucide-reac
 import {
   COLS,
   SYMBOLS,
-  evaluateBoard,
   generateBoard,
   randomSymbol,
   type Board,
   type Evaluation,
 } from "./engine/game";
+import { AUTO_COUNTS, BETS, SPEEDS, createSessionStore, type Session } from "./engine/session";
 import { Sfx } from "./sound";
 import "./App.css";
 
-const STORAGE_KEY = "safari-balance";
-const SOUND_KEY = "safari-sound";
-const NOTIFY_KEY = "safari-notify";
-const START_BALANCE = 10000;
-const BETS = [100, 200, 500, 1000, 2000] as const;
-const HISTORY_LIMIT = 50;
 const TOAST_MS = 3500;
-
-const SPEEDS = {
-  Normal: { spinMs: 900, stagger: 220 },
-  Quick: { spinMs: 450, stagger: 90 },
-  Turbo: { spinMs: 150, stagger: 25 },
-} as const;
-type Speed = keyof typeof SPEEDS;
-const SPEED_NAMES = Object.keys(SPEEDS) as Speed[];
-const AUTO_COUNTS = [10, 25, 50, 100] as const;
-
-interface HistoryEntry {
-  round: number;
-  bet: number;
-  payout: number;
-  net: number;
-  combo: boolean;
-}
+const SPEED_NAMES = Object.keys(SPEEDS) as (keyof typeof SPEEDS)[];
+const sessionStore = createSessionStore();
 
 type ToastTone = "win" | "gold" | "warn" | "info";
 
@@ -51,41 +30,6 @@ interface TimerBag {
 }
 
 const money = (value: number) => value.toLocaleString("en-US");
-
-function loadBalance(): number {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    const value = saved === null ? START_BALANCE : Number(saved);
-    return Number.isFinite(value) && value >= 0 ? Math.floor(value) : START_BALANCE;
-  } catch {
-    return START_BALANCE;
-  }
-}
-
-function persistBalance(value: number) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, String(value));
-  } catch {
-    // Storage unavailable (private mode, quota): the session still works.
-  }
-}
-
-function loadFlag(key: string, fallback: boolean): boolean {
-  try {
-    const saved = window.localStorage.getItem(key);
-    return saved === null ? fallback : saved === "on";
-  } catch {
-    return fallback;
-  }
-}
-
-function saveFlag(key: string, on: boolean) {
-  try {
-    window.localStorage.setItem(key, on ? "on" : "off");
-  } catch {
-    // Preference simply won't persist.
-  }
-}
 
 function clearTimers(bag: TimerBag) {
   for (const id of bag.current) {
@@ -120,28 +64,67 @@ function ToastItem({ toast, onDone }: { toast: Toast; onDone: (id: number) => vo
 }
 
 function App() {
-  const [balance, setBalance] = useState(loadBalance);
-  const [board, setBoard] = useState<Board>(generateBoard);
-  const [bet, setBet] = useState<number>(BETS[0]);
-  const [speed, setSpeed] = useState<Speed>("Normal");
+  const [session, setSession] = useState<Session>();
+  const [animatingSession, setAnimatingSession] = useState<Session | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const [preview, setPreview] = useState<Board | null>(null);
+  const [placeholder] = useState<Board>(generateBoard);
   const [spinning, setSpinning] = useState(false);
   const [stopped, setStopped] = useState<number>(COLS);
-  const [result, setResult] = useState<Evaluation | null>(null);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [sound, setSound] = useState(() => loadFlag(SOUND_KEY, true));
-  const [notify, setNotify] = useState(() => loadFlag(NOTIFY_KEY, true));
+  const { balance = 0, bet = BETS[0], speed = "Normal", sound = true, notify = true,
+    autoSpins = AUTO_COUNTS[0], history = [], totals = { spins: 0, bet: 0, payout: 0, wins: 0 } } = animatingSession ?? session ?? {};
+  const board = preview ?? session?.board ?? placeholder;
+  const result = spinning ? null : session?.result;
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [paytable, setPaytable] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [autoSpins, setAutoSpins] = useState<number>(AUTO_COUNTS[0]);
   const [autoActive, setAutoActive] = useState(false);
   const [autoLeft, setAutoLeft] = useState(0);
 
-  const [sfx] = useState(() => new Sfx(loadFlag(SOUND_KEY, true)));
+  const [sfx] = useState(() => new Sfx(true));
   const timers = useRef<TimerBag>({ current: [] });
   const stoppedRef = useRef(COLS);
   const toastId = useRef(0);
   const spinRef = useRef<(auto?: boolean) => void>(() => {});
+
+  const busy = useRef(false);
+  const mounted = useRef(false);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const acceptSession = useCallback((next: Session) => {
+    setSession(previous => previous && previous.revision > next.revision ? previous : next);
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    let active = true;
+    const sync = async () => {
+      try {
+        const next = await sessionStore.load();
+        if (active) {
+          acceptSession(next);
+          setStorageError(false);
+        }
+      } catch {
+        if (active) setStorageError(true);
+      }
+    };
+    const connection = typeof BroadcastChannel === "function" ? new BroadcastChannel("safari-session") : null;
+    channel.current = connection;
+    connection?.addEventListener("message", sync);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    void sync();
+    return () => {
+      mounted.current = false;
+      active = false;
+      channel.current = null;
+      connection?.close();
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [acceptSession]);
+
+  useEffect(() => sfx.setEnabled(sound), [sfx, sound]);
 
   // Stop timers and release the audio context when the component unmounts.
   useEffect(() => {
@@ -196,52 +179,59 @@ function App() {
     }
   }
 
-  function toggleSound() {
-    const next = !sound;
-    setSound(next);
-    sfx.setEnabled(next);
-    saveFlag(SOUND_KEY, next);
+  async function updateSession(operation: Promise<{ state: Session; applied: boolean }>) {
+    try {
+      const update = await operation;
+      if (!mounted.current) return;
+      acceptSession(update.state);
+      setStorageError(false);
+      if (update.applied) channel.current?.postMessage("updated");
+      return update;
+    } catch {
+      if (mounted.current) setStorageError(true);
+    }
+  }
+
+  function savePreferences(patch: Parameters<typeof sessionStore.preferences>[0]) {
+    if (session && !storageError) void updateSession(sessionStore.preferences(patch));
   }
 
   function toggleNotify() {
     const next = !notify;
-    setNotify(next);
-    saveFlag(NOTIFY_KEY, next);
     if (next && "Notification" in window && Notification.permission === "default") {
       void Notification.requestPermission();
     }
+    savePreferences({ notify: next });
   }
 
-  function commitBalance(value: number) {
-    setBalance(value);
-    persistBalance(value);
-  }
+  async function spin(auto = false) {
+    if (!session || storageError || busy.current || balance < bet || (!auto && autoActive)) return;
 
-  function spin(auto = false) {
-    // Manual spins are blocked while auto spins run, so the count stays accurate.
-    if (spinning || balance < bet || (!auto && autoActive)) return;
+    busy.current = true;
+    setSpinning(true);
+    const update = await updateSession(sessionStore.spin(session.revision));
+    if (!update?.applied || !update.state.result) {
+      busy.current = false;
+      setSpinning(false);
+      if (auto) stopAuto();
+      if (update) pushToast("info", "Game updated in another tab", "Review the balance and spin again.");
+      return;
+    }
 
     clearTimers(timers.current);
-
-    const stake = bet;
-    const finalBoard = generateBoard();
-    const outcome = evaluateBoard(finalBoard, stake);
-    const remaining = balance - stake;
+    const { board: finalBoard, result: outcome, balance: newBalance, bet: stake } = update.state;
+    setAnimatingSession({ ...session, balance: newBalance - outcome.total });
+    setPreview(board);
     const { spinMs, stagger } = SPEEDS[speed];
 
     stoppedRef.current = 0;
     setStopped(0);
-    setSpinning(true);
-    setResult(null);
-    // Bet is taken from the in-memory balance; storage is only written on settle,
-    // so a refresh mid-spin refunds the stake instead of losing it.
-    setBalance(remaining);
     sfx.spinStart(spinMs + (COLS - 1) * stagger);
 
     timers.current.current.push(
       window.setInterval(() => {
-        setBoard(previous =>
-          previous.map(row =>
+        setPreview(previous =>
+          (previous ?? finalBoard).map(row =>
             row.map((cell, c) => (c < stoppedRef.current ? cell : randomSymbol()))
           )
         );
@@ -254,36 +244,25 @@ function App() {
         window.setTimeout(() => {
           stoppedRef.current = c + 1;
           setStopped(c + 1);
-          setBoard(previous =>
-            previous.map((row, r) => row.map((cell, cc) => (cc === c ? finalBoard[r][c] : cell)))
+          setPreview(previous =>
+            (previous ?? finalBoard).map((row, r) => row.map((cell, cc) => (cc === c ? finalBoard[r][c] : cell)))
           );
           sfx.reelStop();
 
           if (c === COLS - 1) {
             clearTimers(timers.current);
-            settle(outcome, stake, remaining);
+            busy.current = false;
+            setAnimatingSession(null);
+            setPreview(null);
+            setSpinning(false);
+            announceResult(outcome, stake, newBalance);
           }
         }, spinMs + c * stagger)
       );
     }
   }
 
-  function settle(outcome: Evaluation, stake: number, remaining: number) {
-    setResult(outcome);
-    setSpinning(false);
-    const newBalance = remaining + outcome.total;
-    commitBalance(newBalance);
-    setHistory(previous => [
-      {
-        round: (previous[0]?.round ?? 0) + 1,
-        bet: stake,
-        payout: outcome.total,
-        net: outcome.total - stake,
-        combo: outcome.combo,
-      },
-      ...previous,
-    ].slice(0, HISTORY_LIMIT));
-
+  function announceResult(outcome: Evaluation, stake: number, newBalance: number) {
     const big = outcome.total >= stake * 10;
     if (outcome.total > 0) {
       const names = [...new Set(outcome.wins.map(w => w.name))].join(", ");
@@ -311,26 +290,23 @@ function App() {
     }
   }
 
-  function reset() {
-    if (spinning) return;
+  async function reset() {
+    if (!session || storageError || spinning || busy.current) return;
     if (!confirmReset) {
       setConfirmReset(true);
       return;
     }
     setConfirmReset(false);
-    clearTimers(timers.current);
-    commitBalance(START_BALANCE);
-    setAutoActive(false);
-    setAutoLeft(0);
-    setResult(null);
-    setHistory([]);
-    setBoard(generateBoard());
-    setStopped(COLS);
+    stopAuto();
+    busy.current = true;
+    const update = await updateSession(sessionStore.reset(session.revision));
+    busy.current = false;
+    if (!update?.applied) return;
     pushToast("info", "Credits reset", "Starting again with TZS 10,000.");
   }
 
   function startAuto() {
-    if (spinning) return;
+    if (!session || storageError || spinning || busy.current) return;
     if (!autoAllowed) {
       pushToast("warn", "Auto spins not allowed", autoAdvice);
       return;
@@ -348,7 +324,7 @@ function App() {
   // Auto spins: once the previous spin has settled, wait briefly, then spin again
   // or stop when the count runs out or the credits can't cover the bet.
   useEffect(() => {
-    if (!autoActive || spinning) return;
+    if (!autoActive || spinning || storageError) return;
     const id = window.setTimeout(() => {
       if (autoLeft <= 0) {
         setAutoActive(false);
@@ -365,7 +341,7 @@ function App() {
       spinRef.current(true);
     }, speed === "Turbo" ? 250 : 700);
     return () => window.clearTimeout(id);
-  }, [autoActive, spinning, autoLeft, balance, bet, speed, autoSpins, pushToast]);
+  }, [autoActive, spinning, autoLeft, balance, bet, speed, autoSpins, pushToast, storageError]);
 
   useEffect(() => {
     spinRef.current = spin;
@@ -373,16 +349,9 @@ function App() {
 
   const winningCells = new Set(result?.winningCells ?? []);
   const lastPayout = history[0]?.payout ?? 0;
-  const totals = history.reduce(
-    (acc, entry) => ({
-      bet: acc.bet + entry.bet,
-      payout: acc.payout + entry.payout,
-      wins: acc.wins + (entry.payout > 0 ? 1 : 0),
-    }),
-    { bet: 0, payout: 0, wins: 0 }
-  );
   const net = totals.payout - totals.bet;
-  const winRate = history.length ? Math.round((totals.wins / history.length) * 100) : 0;
+  const winRate = totals.spins ? Math.round((totals.wins / totals.spins) * 100) : 0;
+  const unavailable = !session || storageError;
   const outOfCredits = balance < bet;
   // Each spin costs one bet, so the balance covers at most this many spins.
   const eligibleSpins = Math.floor(balance / bet);
@@ -396,6 +365,8 @@ function App() {
         : `${autoSpins} spins cost TZS ${money(autoCost)}, more than your TZS ${money(balance)} balance. You can afford up to ${eligibleSpins} ${eligibleSpins === 1 ? "spin" : "spins"} at TZS ${money(bet)} per spin.`;
 
   function statusText(): string {
+    if (storageError) return "Game storage is unavailable. Check site storage and reload to continue.";
+    if (!session) return "Loading saved game…";
     if (spinning) return "Spinning…";
     if (autoActive) return `Auto spins left: ${autoLeft}`;
     if (result && result.total > 0) {
@@ -417,7 +388,8 @@ function App() {
             aria-label={sound ? "Mute sound effects" : "Unmute sound effects"}
             aria-pressed={sound}
             title={sound ? "Sound on" : "Sound off"}
-            onClick={toggleSound}
+            disabled={unavailable}
+            onClick={() => savePreferences({ sound: !sound })}
           >
             {sound ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
           </button>
@@ -427,6 +399,7 @@ function App() {
             aria-label={notify ? "Turn off notifications" : "Turn on notifications"}
             aria-pressed={notify}
             title={notify ? "Notifications on" : "Notifications off"}
+            disabled={unavailable}
             onClick={toggleNotify}
           >
             {notify ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
@@ -446,7 +419,7 @@ function App() {
             className={`icon-button ${confirmReset ? "danger" : ""}`}
             aria-label={confirmReset ? "Confirm reset to 10,000 credits" : "Reset demo credits"}
             title={confirmReset ? "Click again to confirm" : "Reset demo credits"}
-            disabled={spinning}
+            disabled={unavailable || spinning}
             onClick={reset}
           >
             <RotateCcw aria-hidden="true" />
@@ -521,10 +494,10 @@ function App() {
                 <button
                   type="button"
                   key={amount}
-                  disabled={spinning || autoActive || amount > balance}
+                  disabled={unavailable || spinning || autoActive || amount > balance}
                   aria-pressed={bet === amount}
                   className={bet === amount ? "choice selected" : "choice"}
-                  onClick={() => setBet(amount)}
+                  onClick={() => savePreferences({ bet: amount })}
                 >
                   {money(amount)}
                 </button>
@@ -534,7 +507,7 @@ function App() {
           <button
             type="button"
             className="spin"
-            disabled={!autoActive && (spinning || outOfCredits)}
+            disabled={!autoActive && (unavailable || spinning || outOfCredits)}
             aria-label={autoActive ? "Stop auto spins" : spinning ? "Spinning" : `Spin for TZS ${money(bet)}`}
             onClick={autoActive ? stopAuto : () => spin()}
           >
@@ -547,10 +520,10 @@ function App() {
                 <button
                   type="button"
                   key={name}
-                  disabled={spinning || autoActive}
+                  disabled={unavailable || spinning || autoActive}
                   aria-pressed={speed === name}
                   className={speed === name ? "choice selected" : "choice"}
-                  onClick={() => setSpeed(name)}
+                  onClick={() => savePreferences({ speed: name })}
                 >
                   {name}
                 </button>
@@ -565,10 +538,10 @@ function App() {
               <button
                 type="button"
                 key={count}
-                disabled={autoActive || count > eligibleSpins}
+                disabled={unavailable || autoActive || count > eligibleSpins}
                 aria-pressed={autoSpins === count}
                 className={autoSpins === count ? "choice selected" : "choice"}
-                onClick={() => setAutoSpins(count)}
+                onClick={() => savePreferences({ autoSpins: count })}
               >
                 {count}
               </button>
@@ -578,7 +551,7 @@ function App() {
             type="button"
             className={autoActive ? "choice auto-toggle selected" : "choice auto-toggle"}
             aria-pressed={autoActive}
-            disabled={!autoActive && (spinning || outOfCredits || !autoAllowed)}
+            disabled={!autoActive && (unavailable || spinning || outOfCredits || !autoAllowed)}
             onClick={autoActive ? stopAuto : startAuto}
           >
             {autoActive ? `Stop auto (${autoLeft} left)` : "Auto"}
@@ -629,7 +602,7 @@ function App() {
         <dl className="history-summary">
           <div>
             <dt>Spins</dt>
-            <dd>{history.length}</dd>
+            <dd>{totals.spins}</dd>
           </div>
           <div>
             <dt>Win rate</dt>
