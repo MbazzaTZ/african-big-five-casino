@@ -1384,3 +1384,32 @@ button:disabled {
   font-weight: 600;
   color: var(--ochre-strong);
 }
+
+/* Phones: one column, the stake panel below the wheel. Placed last so it overrides the desktop grid. */
+@media (max-width: 760px) {
+  .animal-game {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    padding: 1rem;
+  }
+
+  .wheel-wrap {
+    width: min(460px, 100%);
+  }
+
+  .wheel-img {
+    width: 12%;
+  }
+
+  .stake-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .segment-count {
+    white-space: nowrap;
+  }
+
+  .stake-total {
+    align-items: center;
+  }
+}
