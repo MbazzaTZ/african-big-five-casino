@@ -814,3 +814,21 @@ button:disabled {
     display: none;
   }
 }
+
+/* End-of-run auto spin offer */
+.auto-offer-text {
+  margin: 0 0 1.5rem;
+  color: var(--grass);
+  line-height: 1.5;
+}
+
+.auto-offer-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.auto-offer-actions .spin,
+.auto-offer-actions .choice {
+  min-width: 7rem;
+}
