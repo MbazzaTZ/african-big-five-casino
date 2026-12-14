@@ -20,6 +20,9 @@ import { Sfx } from "./sound";
 import "./App.css";
 
 const TOAST_MS = 3500;
+/** Auto spin counts for Animal Spin, starting at 5. */
+const ANIMAL_AUTO_COUNTS = [5, 10, 25, 50, 100] as const;
+
 /** Counts offered when an auto run ends. The finished run's count is always included. */
 const AUTO_OFFER_OPTIONS = [10, 20, 30] as const;
 
@@ -190,7 +193,7 @@ function App() {
   const [autoOffer, setAutoOffer] = useState<number | null>(null);
   const [animalHighlight, setAnimalHighlight] = useState<number | null>(null);
   const [animalTurn, setAnimalTurn] = useState<WheelTurn>({ deg: 0, ms: 0, ease: "linear" });
-  const [animalAutoCount, setAnimalAutoCount] = useState<number>(AUTO_COUNTS[0]);
+  const [animalAutoCount, setAnimalAutoCount] = useState<number>(ANIMAL_AUTO_COUNTS[0]);
   const [animalAutoLeft, setAnimalAutoLeft] = useState(0);
   const [animalAutoActive, setAnimalAutoActive] = useState(false);
   const [animalSpinning, setAnimalSpinning] = useState(false);
@@ -795,7 +798,7 @@ function App() {
           onToggle={toggleAnimal}
           onAmount={setAnimalAmount}
           onSpin={() => void spinAnimal()}
-          autoCounts={AUTO_COUNTS}
+          autoCounts={ANIMAL_AUTO_COUNTS}
           autoCount={animalAutoCount}
           autoActive={animalAutoActive}
           autoLeft={animalAutoLeft}
