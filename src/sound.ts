@@ -244,6 +244,124 @@ export class Sfx {
     });
   }
 
+  /** A small mechanical knock: a sine tap that dies in a few milliseconds. */
+  private knock(t: number, freq: number, volume: number) {
+    const audio = this.ready();
+    if (!audio) return;
+    const { ctx, bus } = audio;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.03);
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    osc.connect(gain);
+    gain.connect(bus);
+    osc.start(t);
+    osc.stop(t + 0.04);
+  }
+
+  /**
+   * Animal Spin wheel: one mechanical tick for each pointer step, at the times the
+   * spin schedule gives, plus a low whirr that fades as the wheel slows. The last
+   * time is the stop: a thunk and a short bell.
+   * @param stepMs milliseconds from the start of the spin to each pointer step
+   */
+  wheelSpin(stepMs: readonly number[]) {
+    if (!this.enabled || stepMs.length === 0) return;
+    const audio = this.ready();
+    if (!audio) return;
+    const { ctx, bus, noise } = audio;
+    const t0 = ctx.currentTime + 0.03;
+    const total = stepMs[stepMs.length - 1] / 1000;
+
+    // Whirr: band-passed noise whose pitch falls as the wheel slows.
+    const src = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    src.buffer = noise;
+    filter.type = "bandpass";
+    filter.Q.value = 2;
+    filter.frequency.setValueAtTime(1400, t0);
+    filter.frequency.exponentialRampToValueAtTime(260, t0 + total);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.05, t0 + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + total);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(bus);
+    src.start(t0, 0, total + 0.05);
+
+    // Ticks: loud and bright when the wheel is slow, softer and quicker when fast.
+    stepMs.slice(0, -1).forEach((ms, i, all) => {
+      const t = t0 + ms / 1000;
+      const slow = i / all.length;
+      const volume = 0.09 + 0.05 * slow;
+      this.click(t, 2600 + Math.random() * 500, volume, 0.02);
+      this.knock(t, 900 + Math.random() * 120, volume * 0.6);
+    });
+
+    // Stop: the wheel locks with a thunk and a short bell.
+    const stop = t0 + total;
+    this.thunk(stop, 0.5);
+    this.bell(stop + 0.02, 1320, 0.09, 0.7);
+  }
+
+  /**
+   * Animal Spin win. A bell arpeggio and a coin rattle. Free gets a quick sparkle run,
+   * and bigger multiples get a longer rattle and a fanfare.
+   * @param multiple payout divided by the stake on the landed segment; 1 for Free
+   * @param free true when the win was free spins rather than credits
+   */
+  animalWin(multiple: number, free = false) {
+    if (!this.enabled) return;
+    const audio = this.ready();
+    if (!audio) return;
+    const t0 = audio.ctx.currentTime + 0.04;
+
+    if (free) {
+      [784, 988, 1175, 1568, 1976].forEach((freq, i) => this.bell(t0 + i * 0.07, freq, 0.12, 0.9));
+      for (let i = 0; i < 8; i++) this.click(t0 + 0.4 + i * 0.05, 5200, 0.07, 0.012);
+      return;
+    }
+
+    const coins = Math.min(36, Math.max(10, Math.round(multiple * 1.5)));
+    let t = t0;
+    for (let i = 0; i < coins; i++) {
+      this.click(t, 5000 + Math.random() * 600, 0.08, 0.012);
+      this.bell(t, 2100 + Math.random() * 1300, 0.06, 0.25);
+      t += 0.045 + (i / coins) * 0.035;
+    }
+    [523, 659, 784].forEach((freq, i) => this.bell(t0 + 0.05 + i * 0.09, freq, 0.14, 1.3));
+    if (multiple >= 10) {
+      [1047, 1319, 1568].forEach((freq, i) => this.bell(t0 + 0.4 + i * 0.12, freq, 0.13, 1.6));
+    }
+  }
+
+  /** Animal Spin no-win: a soft falling tone and a low thud. Quiet on purpose. */
+  animalLoss() {
+    if (!this.enabled) return;
+    const audio = this.ready();
+    if (!audio) return;
+    const { ctx, bus } = audio;
+    const t = ctx.currentTime + 0.02;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(330, t);
+    osc.frequency.exponentialRampToValueAtTime(165, t + 0.35);
+    gain.gain.setValueAtTime(0.06, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    osc.connect(gain);
+    gain.connect(bus);
+    osc.start(t);
+    osc.stop(t + 0.42);
+    this.thunk(t, 0.2);
+  }
+
   vibrate(pattern: number | number[]) {
     if ("vibrate" in navigator) navigator.vibrate(pattern);
   }

@@ -496,6 +496,7 @@ function App() {
   function runAnimalHighlight(target: number, from: number, onDone: () => void) {
     const steps = buildSpinSchedule(from, target);
     setAnimalHighlight(from);
+    sfx.wheelSpin(steps.map(step => step.atMs));
     for (const step of steps) {
       timers.current.current.push(window.setTimeout(() => setAnimalHighlight(step.segment), step.atMs));
     }
@@ -505,15 +506,15 @@ function App() {
   function announceAnimal(outcome: AnimalResult) {
     const name = animalById(outcome.winner)!.name;
     if (outcome.win && outcome.freeSpins > 0) {
-      sfx.win(1);
+      sfx.animalWin(1, true);
       pushToast("win", `${outcome.freeSpins} free Casino spins`, `${name} landed. Open Casino to play them.`);
       if (notify) sfx.vibrate(60);
     } else if (outcome.win) {
-      sfx.win(outcome.payout / outcome.winStake);
+      sfx.animalWin(outcome.payout / outcome.winStake);
       pushToast("win", `Win: TZS ${money(outcome.payout)}`, `${name} landed.`);
       if (notify) sfx.vibrate(60);
     } else {
-      sfx.loss();
+      sfx.animalLoss();
       pushToast("info", `${name} landed`, "No win this spin.");
     }
   }
