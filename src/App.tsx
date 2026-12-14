@@ -32,12 +32,12 @@ function AutoOffer({ finished, bet, balance, onAnswer }: {
   const anyAffordable = options.some(count => balance >= count * bet);
   return (
     <div className="jackpot-overlay" role="dialog" aria-modal="true" aria-labelledby="auto-offer-title">
-      <div className="jackpot-card">
+      <div className="auto-offer-card">
         <h2 id="auto-offer-title">Auto spins finished</h2>
         <p className="auto-offer-text">
           {anyAffordable
-            ? `Your run of ${finished} spins is done. Continue with another run? Each spin costs TZS ${money(bet)}. Your balance is TZS ${money(balance)}.`
-            : `Your balance is TZS ${money(balance)}. It covers up to ${eligible} ${eligible === 1 ? "spin" : "spins"} at this bet, so no run is available.`}
+            ? `Continue auto spins? Each spin costs TZS ${money(bet)}. Balance: TZS ${money(balance)}.`
+            : `Balance TZS ${money(balance)} covers ${eligible} ${eligible === 1 ? "spin" : "spins"} at this bet. No run is available.`}
         </p>
         <div className="auto-offer-choices" role="group" aria-label="Spins to continue with">
           {options.map(count => {
@@ -47,19 +47,19 @@ function AutoOffer({ finished, bet, balance, onAnswer }: {
               <button
                 type="button"
                 key={count}
-                className={count === finished ? "spin" : "choice"}
+                className={count === finished ? "auto-offer-option recommended" : "auto-offer-option"}
                 autoFocus={count === finished}
                 disabled={!covered}
                 title={covered ? `Costs TZS ${money(cost)}` : `Costs TZS ${money(cost)}, more than your balance`}
                 onClick={() => onAnswer(count)}
               >
-                {count} spins
+                <strong>{count} spins</strong>
                 <span className="auto-offer-cost">TZS {money(cost)}</span>
               </button>
             );
           })}
         </div>
-        <button type="button" className="choice auto-offer-no" onClick={() => onAnswer(null)}>
+        <button type="button" className="auto-offer-no" onClick={() => onAnswer(null)}>
           No
         </button>
       </div>

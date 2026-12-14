@@ -815,33 +815,89 @@ button:disabled {
   }
 }
 
-/* End-of-run auto spin offer */
+/* End-of-run auto spin offer: compact card, separate from the jackpot card */
+.auto-offer-card {
+  width: min(92vw, 380px);
+  padding: 1.25rem 1.25rem 1rem;
+  text-align: center;
+  border: 1px solid var(--ochre);
+  border-radius: var(--radius);
+  background: var(--ink-raised);
+}
+
+.auto-offer-card h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.2rem;
+  color: var(--ochre-strong);
+}
+
 .auto-offer-text {
-  margin: 0 0 1.5rem;
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
   color: var(--grass);
-  line-height: 1.5;
 }
 
 .auto-offer-choices {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.6rem;
-  margin-bottom: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
 }
 
-.auto-offer-choices button {
+.auto-offer-option {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 7.5rem;
+  gap: 0.15rem;
+  padding: 0.55rem 0.4rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--grass);
+  background: transparent;
+  border: 1px solid rgba(233, 217, 178, 0.28);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.auto-offer-option strong {
+  font-weight: 600;
+}
+
+.auto-offer-option.recommended {
+  border-color: var(--ochre-strong);
+  background: var(--ochre);
+  color: var(--ink);
 }
 
 .auto-offer-cost {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   opacity: 0.85;
 }
 
+.auto-offer-option:hover:not(:disabled),
+.auto-offer-no:hover {
+  border-color: var(--ochre-strong);
+}
+
+.auto-offer-option:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.auto-offer-option:focus-visible,
+.auto-offer-no:focus-visible {
+  outline: 2px solid var(--ochre-strong);
+  outline-offset: 2px;
+}
+
 .auto-offer-no {
-  min-width: 7.5rem;
+  width: 100%;
+  padding: 0.45rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--grass);
+  background: transparent;
+  border: 1px solid rgba(233, 217, 178, 0.28);
+  border-radius: var(--radius);
+  cursor: pointer;
 }
