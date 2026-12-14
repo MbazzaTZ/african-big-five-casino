@@ -186,11 +186,11 @@ describe("Animal Spin in the saved game", () => {
     const { revision } = await store.load();
     const selected = await store.setAnimalStakes([{ segment: WHEEL.indexOf("lion"), amount: 100 }, { segment: WHEEL.indexOf("rhino"), amount: 100 }]);
     const { state, applied } = await store.spinAnimal(selected.state.revision, [{ segment: WHEEL.indexOf("lion"), amount: 100 }, { segment: WHEEL.indexOf("rhino"), amount: 100 }]);
-    // Two segments at TZS 100 each cost 200. Lion lands and pays 2760.
+    // Two segments at TZS 100 each cost 200. Lion lands and pays 3500.
     expect(applied).toBe(true);
-    expect(state.balance).toBe(10000 - 200 + 2760);
-    expect(state.animal.result).toMatchObject({ winner: "lion", win: true, stake: 200, payout: 2760, segment: WHEEL.indexOf("lion"), round: 1 });
-    expect(state.animal.totals).toMatchObject({ spins: 1, stake: 200, payout: 2760, wins: 1 });
+    expect(state.balance).toBe(10000 - 200 + 3500);
+    expect(state.animal.result).toMatchObject({ winner: "lion", win: true, stake: 200, payout: 3500, segment: WHEEL.indexOf("lion"), round: 1 });
+    expect(state.animal.totals).toMatchObject({ spins: 1, stake: 200, payout: 3500, wins: 1 });
     expect(state.totals.spins).toBe(0); // casino totals untouched
     expect(revision).toBe(0);
   });
@@ -250,7 +250,7 @@ describe("Animal Spin in the saved game", () => {
     ]);
     expect(results.filter(result => result.applied)).toHaveLength(1);
     expect(draw).toHaveBeenCalledTimes(1);
-    expect((await tabB.load()).balance).toBe(10000 - 100 + 2760);
+    expect((await tabB.load()).balance).toBe(10000 - 100 + 3500);
   });
 
   it("adds free Casino spins when Free lands, debiting only the stake", async () => {

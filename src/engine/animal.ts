@@ -4,8 +4,8 @@
  *
  * Demo paytable (no approved Animal Spin paytable exists in this repo):
  * - Every segment has a 1-in-30 chance (WHEEL_SIZE).
- * - A paying segment pays SEGMENT_MULTIPLIER times its stake. 0.92 / (1/30) = 27.6,
- *   so each paying segment returns about 92% in expectation.
+ * - A paying segment pays its own symbol's multiplier times its stake (see ANIMALS).
+ *   The multipliers average about 27.6, so a paying segment returns about 92% in expectation.
  * - Free segments pay no credits. Landing on a selected Free segment adds
  *   FREE_SPIN_AWARD free spins to the Casino. Its value is not in the 92% figure.
  */
@@ -16,16 +16,20 @@ export const MAX_SELECTIONS = 8;
 export const MIN_STAKE = 100;
 export const MAX_STAKE = 1_000_000;
 
+/**
+ * Each symbol's multiplier: credits per TZS staked on a segment that lands.
+ * Weighted by segment count, the paying multipliers average 27.6 (about 92%).
+ */
 export const ANIMALS = [
-  { id: "lion", name: "Simba", segments: 2, freeSpins: 0 },
-  { id: "elephant", name: "Tembo", segments: 3, freeSpins: 0 },
-  { id: "leopard", name: "Chui", segments: 4, freeSpins: 0 },
-  { id: "rhino", name: "Kifaru", segments: 5, freeSpins: 0 },
-  { id: "buffalo", name: "Nyati", segments: 6, freeSpins: 0 },
-  { id: "diamond", name: "Diamond", segments: 1, freeSpins: 0 },
-  { id: "gold", name: "Gold", segments: 2, freeSpins: 0 },
-  { id: "silver", name: "Silver", segments: 3, freeSpins: 0 },
-  { id: "free", name: "Free", segments: 4, freeSpins: FREE_SPIN_AWARD },
+  { id: "lion", name: "Simba", segments: 2, freeSpins: 0, multiplier: 35 },
+  { id: "elephant", name: "Tembo", segments: 3, freeSpins: 0, multiplier: 28 },
+  { id: "leopard", name: "Chui", segments: 4, freeSpins: 0, multiplier: 26 },
+  { id: "rhino", name: "Kifaru", segments: 5, freeSpins: 0, multiplier: 24 },
+  { id: "buffalo", name: "Nyati", segments: 6, freeSpins: 0, multiplier: 21 },
+  { id: "diamond", name: "Diamond", segments: 1, freeSpins: 0, multiplier: 47 },
+  { id: "gold", name: "Gold", segments: 2, freeSpins: 0, multiplier: 38 },
+  { id: "silver", name: "Silver", segments: 3, freeSpins: 0, multiplier: 30 },
+  { id: "free", name: "Free", segments: 4, freeSpins: FREE_SPIN_AWARD, multiplier: 0 },
 ] as const;
 
 export type Animal = (typeof ANIMALS)[number];
@@ -33,8 +37,6 @@ export type AnimalId = Animal["id"];
 
 export const WHEEL_SIZE = ANIMALS.reduce((sum, animal) => sum + animal.segments, 0);
 
-/** Credits per stake on a paying segment: 0.92 / (1 / WHEEL_SIZE). */
-export const SEGMENT_MULTIPLIER = ANIMAL_RTP_TARGET * WHEEL_SIZE;
 
 /**
  * Segment order on the wheel. Each symbol appears as many times as its segment
@@ -95,7 +97,7 @@ export function segmentPayout(segment: number, amount: number): number {
     throw new RangeError("Stake must be a positive whole number of credits.");
   }
   if (segmentAnimal(segment).freeSpins > 0) return 0;
-  return Math.round(amount * SEGMENT_MULTIPLIER);
+  return Math.round(amount * segmentAnimal(segment).multiplier);
 }
 
 /**
@@ -147,7 +149,10 @@ export function spinAnimalWheel(stakes: readonly AnimalStake[], rng: AnimalRng):
   };
 }
 
-/** Expected credit return of one paying segment, as a fraction of its stake. */
+/** Average expected return of a stake on a paying segment, as a fraction of the stake. */
 export function expectedSegmentReturn(): number {
-  return SEGMENT_MULTIPLIER / WHEEL_SIZE;
+  const paying = ANIMALS.filter(animal => animal.freeSpins === 0);
+  const segments = paying.reduce((sum, animal) => sum + animal.segments, 0);
+  const total = paying.reduce((sum, animal) => sum + animal.multiplier * animal.segments, 0);
+  return total / segments / WHEEL_SIZE;
 }

@@ -29,7 +29,7 @@ A second game on the same virtual-credit balance. The player taps up to 8 segmen
 
 - Each segment has its own stake, a whole TZS amount from 100 to 1,000,000, set by typing or quick adds. The total stake is the sum, and it must not exceed the balance.
 - A stake pays only if the wheel stops on its exact segment. Other stakes are lost.
-- A paying segment pays its stake × 27.6. Each segment has a 1-in-30 chance, so each returns about 92% in expectation.
+- A paying segment pays its stake × its symbol's multiplier: Diamond 47, Gold 38, Simba 35, Silver 30, Tembo 28, Chui 26, Kifaru 24, Nyati 21. Each segment has a 1-in-30 chance, and the paying segments average about 92% in expectation.
 - Animation: the pointer runs 50 steps per second for 5 seconds, then slows through 25, 10, 5, 3 and 1 steps per second, one second each, and stops on the segment already decided. The result is saved before the animation starts, so it is not changed by the animation.
 - Free segments pay no credits. Landing on a selected Free segment adds 5 free Casino spins.
 - Symbols per segment: Simba 2, Tembo 3, Chui 4, Kifaru 5, Nyati 6, Diamond 1, Gold 2, Silver 3, Free 4 (Free is 4 of 30).

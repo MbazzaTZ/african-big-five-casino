@@ -5,13 +5,11 @@ import {
   MAX_SELECTIONS,
   MAX_STAKE,
   MIN_STAKE,
-  SEGMENT_MULTIPLIER,
   WHEEL,
   WHEEL_SIZE,
   animalStake,
   expectedSegmentReturn,
   normalizeStakes,
-  segmentAnimal,
   segmentPayout,
   spinAnimalWheel,
   type AnimalStake,
@@ -49,14 +47,20 @@ describe("Animal Spin engine", () => {
     expect(spinAnimalWheel([stake(29)], constant(0.999999))).toMatchObject({ segment: 29, winner: WHEEL[29] });
   });
 
-  it("pays only the exact segment that lands, at 27.6 times its stake", () => {
-    expect(SEGMENT_MULTIPLIER).toBeCloseTo(27.6);
+  it("pays only the exact segment that lands, at that symbol's own multiplier", () => {
     expect(spinAnimalWheel([stake(first("lion"), 300)], land(first("lion")))).toMatchObject({
       stake: 300,
       winStake: 300,
-      payout: 8280,
+      payout: 300 * 35,
       win: true,
     });
+    expect(spinAnimalWheel([stake(first("diamond"), 100)], land(first("diamond")))).toMatchObject({ payout: 4700 });
+  });
+
+  it("gives each paying symbol its own multiplier", () => {
+    const paying = ANIMALS.filter(animal => animal.freeSpins === 0).map(animal => animal.multiplier);
+    expect(new Set(paying).size).toBe(paying.length);
+    expect(ANIMALS.find(animal => animal.id === "free")!.multiplier).toBe(0);
   });
 
   it("does not pay a different segment of the same symbol", () => {
@@ -67,7 +71,7 @@ describe("Animal Spin engine", () => {
 
   it("charges every stake and pays only the landed segment", () => {
     const stakes = [stake(first("lion"), 200), stake(first("rhino"), 500), stake(first("buffalo"), 100)];
-    expect(spinAnimalWheel(stakes, land(first("lion")))).toMatchObject({ stake: 800, payout: 5520, winStake: 200, win: true });
+    expect(spinAnimalWheel(stakes, land(first("lion")))).toMatchObject({ stake: 800, payout: 7000, winStake: 200, win: true });
     expect(spinAnimalWheel(stakes, land(first("leopard")))).toMatchObject({ stake: 800, payout: 0, win: false });
   });
 
@@ -82,11 +86,9 @@ describe("Animal Spin engine", () => {
     expect(spinAnimalWheel([stake(first("lion"))], land(first("free")))).toMatchObject({ win: false, freeSpins: 0 });
   });
 
-  it("returns about 92% for each paying segment", () => {
-    expect(expectedSegmentReturn()).toBeCloseTo(0.92, 6);
-    for (let i = 0; i < WHEEL_SIZE; i++) {
-      if (segmentAnimal(i).freeSpins === 0) expect(segmentPayout(i, 1000) / 1000 / WHEEL_SIZE).toBeCloseTo(0.92, 4);
-    }
+  it("averages about 92% across the paying segments", () => {
+    expect(expectedSegmentReturn()).toBeGreaterThan(0.915);
+    expect(expectedSegmentReturn()).toBeLessThan(0.925);
   });
 
   it("totals the stakes", () => {

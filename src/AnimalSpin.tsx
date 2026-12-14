@@ -195,7 +195,7 @@ export function AnimalSpin({
                 <button
                   type="button"
                   className={classes}
-                  aria-label={`${animal.name}, segment ${i + 1}, ${animal.freeSpins > 0 ? `${animal.freeSpins} free spins` : "pays 27.6×"}`}
+                  aria-label={`${animal.name}, segment ${i + 1}, ${animal.freeSpins > 0 ? `${animal.freeSpins} free spins` : `pays ${animal.multiplier}×`}`}
                   aria-pressed={isSelected}
                   disabled={pickLocked}
                   onClick={() => onToggle(i)}
