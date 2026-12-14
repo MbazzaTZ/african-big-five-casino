@@ -1338,3 +1338,19 @@ button:disabled {
     gap: 1.25rem;
   }
 }
+
+/* Larger wheel: it fills its column on desktop and most of the width on phones. */
+.animal-game {
+  grid-template-columns: minmax(420px, 560px) minmax(0, 1fr);
+  align-items: start;
+}
+
+.wheel-wrap {
+  width: min(540px, 100%);
+}
+
+@media (max-width: 760px) {
+  .wheel-wrap {
+    width: min(460px, 94vw);
+  }
+}
