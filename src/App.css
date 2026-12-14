@@ -40,7 +40,7 @@ body {
   overflow-x: hidden;
   background:
     linear-gradient(rgba(23, 17, 11, 0.86), rgba(23, 17, 11, 0.94)),
-    url("/images/background.jpg") center / cover fixed,
+    url("/images/background.webp") center / cover fixed,
     var(--ink);
 }
 

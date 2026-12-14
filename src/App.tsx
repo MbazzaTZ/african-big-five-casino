@@ -190,7 +190,7 @@ function App() {
     if (!notify || !document.hidden) return;
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     try {
-      new Notification(title, { body, tag: "safari-result", icon: "/images/logo.png" });
+      new Notification(title, { body, tag: "safari-result", icon: "/images/logo.webp" });
     } catch {
       // Some browsers only allow notifications from a service worker.
     }
@@ -409,7 +409,7 @@ function App() {
   return (
     <main className="casino">
       <header className="topbar">
-        <img src="/images/logo.png" alt="African Big Five Casino" className="brand-logo" />
+        <img src="/images/logo.webp" alt="African Big Five Casino" className="brand-logo" />
         <div className="tools">
           <button
             type="button"
@@ -488,7 +488,7 @@ function App() {
               return (
                 <div key={key} className={classes.join(" ")}>
                   <img
-                    src={`/images/${symbol.id}.png`}
+                    src={`/images/${symbol.id}.webp`}
                     alt=""
                     className="symbol-image"
                     draggable={false}
@@ -610,7 +610,7 @@ function App() {
               {SYMBOLS.map(s => (
                 <tr key={s.id}>
                   <th scope="row">
-                    <img src={`/images/${s.id}.png`} alt="" className="paytable-image" />
+                    <img src={`/images/${s.id}.webp`} alt="" className="paytable-image" />
                     {s.name}
                   </th>
                   <td>{s.payout}× bet</td>
