@@ -2,12 +2,13 @@
  * Animal Spin: pick one or more symbols, spin a 30-segment wheel, and win if the
  * landed symbol was selected.
  *
- * Demo paytable (no approved Animal Spin paytable exists in this repo):
+ * Demo paytable (no approved Animal Spin paytable exists in this repo). Each symbol
+ * has its own stake, in TZS:
  * - Each symbol's chance is its wheel segments divided by WHEEL_SIZE.
  * - Paying symbols use a multiplier of 0.92 divided by that chance, rounded to two
  *   decimals, so each one returns about 92% of its stake in expectation.
- * - Every selected symbol costs one bet. A win on a paying symbol pays its
- *   multiplier times the bet.
+ * - Each selected symbol costs its own stake. A win on a paying symbol pays its
+ *   multiplier times the stake on that symbol.
  * - Free lands on 4 of 30 segments. A win on Free pays no credits and adds
  *   FREE_SPIN_AWARD free spins to the Casino. Its value is not in the 92% figure.
  */
@@ -46,11 +47,25 @@ export const WHEEL: readonly AnimalId[] = [
 
 export type AnimalRng = () => number;
 
+/** Smallest and largest stake a player can place on one symbol, in TZS. */
+export const MIN_STAKE = 100;
+export const MAX_STAKE = 1_000_000;
+
+/** A symbol the player backed, with the TZS staked on it. */
+export interface AnimalStake {
+  id: AnimalId;
+  amount: number;
+}
+
 export interface AnimalOutcome {
   segment: number;
   winner: AnimalId;
+  /** Total staked across all selected symbols. */
   stake: number;
+  /** Credits paid for the landed symbol's stake; zero on a loss. */
   payout: number;
+  /** Amount staked on the landed symbol; zero if it was not selected. */
+  winStake: number;
   /** Free spins added to the Casino by this spin; zero unless Free was won. */
   freeSpins: number;
   win: boolean;
@@ -68,7 +83,7 @@ function assertBet(bet: number) {
   }
 }
 
-/** Validates a selection and returns it in canonical wheel order. */
+/** Validates selected symbols (ids only) and returns them in canonical wheel order. */
 export function normalizeSelections(selections: readonly string[]): AnimalId[] {
   if (!Array.isArray(selections)) throw new TypeError("Selections must be a list of animal ids.");
   if (selections.length < 1 || selections.length > MAX_SELECTIONS) {
@@ -82,39 +97,57 @@ export function normalizeSelections(selections: readonly string[]): AnimalId[] {
   return ANIMALS.filter(animal => unique.has(animal.id)).map(animal => animal.id);
 }
 
-/** Total stake for a selection: one bet per selected animal. */
-export function animalStake(selections: readonly string[], bet: number): number {
-  assertBet(bet);
-  return normalizeSelections(selections).length * bet;
+/**
+ * Validates staked symbols and returns them in canonical wheel order. Each stake
+ * must be a whole number of TZS between MIN_STAKE and MAX_STAKE.
+ */
+export function normalizeStakes(stakes: readonly AnimalStake[]): AnimalStake[] {
+  if (!Array.isArray(stakes)) throw new TypeError("Stakes must be a list.");
+  const ids = normalizeSelections(stakes.map(stake => stake?.id));
+  const byId = new Map(stakes.map(stake => [stake.id, stake.amount]));
+  return ids.map(id => {
+    const amount = byId.get(id);
+    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < MIN_STAKE || amount > MAX_STAKE) {
+      throw new RangeError(`Stake for ${id} must be a whole number from ${MIN_STAKE} to ${MAX_STAKE}.`);
+    }
+    return { id, amount };
+  });
 }
 
-/** Credits paid if this symbol lands on the wheel, for one bet. Free pays no credits. */
-export function animalPayout(id: AnimalId, bet: number): number {
-  assertBet(bet);
+/** Total stake across all selected symbols. */
+export function animalStake(stakes: readonly AnimalStake[]): number {
+  return normalizeStakes(stakes).reduce((sum, stake) => sum + stake.amount, 0);
+}
+
+/** Credits paid if this symbol lands, for the amount staked on it. Free pays no credits. */
+export function animalPayout(id: AnimalId, amount: number): number {
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    throw new RangeError("Stake must be a positive whole number of credits.");
+  }
   const animal = BY_ID.get(id);
   if (!animal) throw new TypeError(`Unknown animal: ${String(id)}.`);
-  return Math.round(bet * animal.multiplier);
+  return Math.round(amount * animal.multiplier);
 }
 
-/** Spins the wheel with the injected RNG. Returns the landed segment and the result. */
-export function spinAnimalWheel(selections: readonly string[], bet: number, rng: AnimalRng): AnimalOutcome {
-  const chosen = normalizeSelections(selections);
-  assertBet(bet);
+/** Spins the wheel with the injected RNG and settles every staked symbol at once. */
+export function spinAnimalWheel(stakes: readonly AnimalStake[], rng: AnimalRng): AnimalOutcome {
+  const chosen = normalizeStakes(stakes);
   const value = rng();
   if (!Number.isFinite(value) || value < 0 || value >= 1) {
     throw new RangeError("RNG must return a finite number in [0, 1).");
   }
   const segment = Math.floor(value * WHEEL_SIZE);
   const winner = WHEEL[segment];
-  const win = chosen.includes(winner);
+  const hit = chosen.find(stake => stake.id === winner);
   const winnerRule = BY_ID.get(winner)!;
   return {
     segment,
     winner,
-    stake: chosen.length * bet,
-    payout: win ? animalPayout(winner, bet) : 0,
-    freeSpins: win ? winnerRule.freeSpins : 0,
-    win,
+    stake: chosen.reduce((sum, stake) => sum + stake.amount, 0),
+    payout: hit ? animalPayout(winner, hit.amount) : 0,
+    winStake: hit ? hit.amount : 0,
+    freeSpins: hit ? winnerRule.freeSpins : 0,
+    win: Boolean(hit),
   };
 }
 

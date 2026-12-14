@@ -1,10 +1,11 @@
 import { evaluateBoard, generateBoard, type Board, type Evaluation } from "./game";
 import {
-  normalizeSelections,
+  normalizeStakes,
   spinAnimalWheel,
   type AnimalId,
   type AnimalOutcome,
   type AnimalRng,
+  type AnimalStake,
 } from "./animal";
 
 export const BETS = [100, 200, 500, 1000, 2000] as const;
@@ -40,13 +41,13 @@ interface HistoryEntry {
 
 export interface AnimalResult extends AnimalOutcome {
   round: number;
-  bet: number;
-  selections: AnimalId[];
+  /** The symbols and stakes this spin was played with, in wheel order. */
+  stakes: AnimalStake[];
 }
 
 export interface AnimalState {
-  /** The animals selected on the Animal Spin screen, in wheel order. */
-  selections: AnimalId[];
+  /** The symbols and stakes chosen on the Animal Spin screen, in wheel order. */
+  stakes: AnimalStake[];
   result: AnimalResult | null;
   history: AnimalResult[];
   totals: { spins: number; stake: number; payout: number; wins: number };
@@ -67,7 +68,7 @@ export interface Session extends Preferences {
 
 function initialAnimal(): AnimalState {
   return {
-    selections: [],
+    stakes: [],
     result: null,
     history: [],
     totals: { spins: 0, stake: 0, payout: 0, wins: 0 },
@@ -102,25 +103,39 @@ function normalizeSession(saved: Partial<Session>): Session {
     ...saved,
     game,
     freeSpins: typeof saved.freeSpins === "number" ? saved.freeSpins : 0,
-    animal: normalizeAnimal(saved.animal),
+    animal: normalizeAnimal(saved.animal, BETS.find(amount => amount === saved.bet) ?? BETS[0]),
   };
 }
 
-function normalizeAnimal(raw: Partial<AnimalState> | undefined): AnimalState {
+function normalizeAnimal(raw: Partial<AnimalState> | undefined, bet: number): AnimalState {
   const base = initialAnimal();
   if (!raw || typeof raw !== "object") return base;
-  let selections: AnimalId[];
+  let stakes: AnimalStake[];
   try {
-    selections = normalizeSelections(Array.isArray(raw.selections) ? raw.selections : []);
+    if (Array.isArray(raw.stakes)) {
+      stakes = normalizeStakes(raw.stakes);
+    } else if (Array.isArray((raw as { selections?: unknown }).selections)) {
+      // Saves from before per-symbol stakes: each selected symbol was staked at the shared bet.
+      const legacy = (raw as { selections: string[] }).selections.map(id => ({ id: id as AnimalId, amount: bet }));
+      stakes = normalizeStakes(legacy);
+    } else {
+      stakes = [];
+    }
   } catch {
-    selections = [];
+    stakes = [];
   }
   const history = Array.isArray(raw.history) ? raw.history.slice(0, HISTORY_LIMIT) : [];
   const totals = raw.totals && typeof raw.totals === "object" ? { ...base.totals, ...raw.totals } : base.totals;
   return {
-    selections,
-    // Results saved before Free existed have no free-spin award.
-    result: raw.result && typeof raw.result === "object" ? { ...raw.result, freeSpins: typeof raw.result.freeSpins === "number" ? raw.result.freeSpins : 0 } : null,
+    stakes,
+    result: raw.result && typeof raw.result === "object"
+      ? {
+          ...raw.result,
+          stakes: Array.isArray(raw.result.stakes) ? raw.result.stakes : [],
+          winStake: typeof raw.result.winStake === "number" ? raw.result.winStake : 0,
+          freeSpins: typeof raw.result.freeSpins === "number" ? raw.result.freeSpins : 0,
+        }
+      : null,
     history,
     totals,
   };
@@ -221,21 +236,21 @@ export function createSessionStore(
           freeSpins,
           history,
           totals,
-          animal: { ...initialAnimal(), selections: state.animal.selections },
+          animal: { ...initialAnimal(), stakes: state.animal.stakes },
         };
       });
     },
-    /** Saves the Animal Spin selection. Invalid selections leave the state unchanged. */
-    setAnimalSelections(selections: readonly string[]) {
+    /** Saves the Animal Spin stakes. Invalid stakes leave the state unchanged. */
+    setAnimalStakes(stakes: readonly AnimalStake[]) {
       return transact(state => {
-        let chosen: AnimalId[];
+        let chosen: AnimalStake[];
         try {
-          chosen = normalizeSelections(selections);
+          chosen = normalizeStakes(stakes);
         } catch {
           return state;
         }
-        if (chosen.join() === state.animal.selections.join()) return state;
-        return { ...state, animal: { ...state.animal, selections: chosen } };
+        if (JSON.stringify(chosen) === JSON.stringify(state.animal.stakes)) return state;
+        return { ...state, animal: { ...state.animal, stakes: chosen } };
       });
     },
     spin(revision: number) {
@@ -280,44 +295,42 @@ export function createSessionStore(
           history: [entry, ...state.history].slice(0, HISTORY_LIMIT),
         };
       });
-    },
-    /**
+    },    /**
      * Animal Spin: debits one bet per selected animal, draws the wheel, pays the
      * landed winner, and stores the result, all in one transaction. Invalid
      * selections, a stale revision or insufficient credits leave the state unchanged.
      */
-    spinAnimal(revision: number, selections: readonly string[]) {
+    spinAnimal(revision: number, stakes: readonly AnimalStake[]) {
       return transact(state => {
         if (state.revision !== revision) return state;
-        let chosen: AnimalId[];
+        let chosen: AnimalStake[];
         try {
-          chosen = normalizeSelections(selections);
+          chosen = normalizeStakes(stakes);
         } catch {
           return state;
         }
-        const bet = state.bet;
-        const stake = chosen.length * bet;
-        if (state.balance < stake) return state;
+        const total = chosen.reduce((sum, stake) => sum + stake.amount, 0);
+        if (state.balance < total) return state;
 
-        const outcome = spinAnimalWheel(chosen, bet, makeAnimalRng);
+        const outcome = spinAnimalWheel(chosen, makeAnimalRng);
         const balance = state.balance - outcome.stake + outcome.payout;
+        const freeSpins = state.freeSpins + outcome.freeSpins;
         const totals = {
           spins: state.animal.totals.spins + 1,
           stake: state.animal.totals.stake + outcome.stake,
           payout: state.animal.totals.payout + outcome.payout,
           wins: state.animal.totals.wins + Number(outcome.win),
         };
-        const freeSpins = state.freeSpins + outcome.freeSpins;
         if (![balance, freeSpins, ...Object.values(totals)].every(Number.isSafeInteger)) {
           throw new RangeError("Game credits exceed the supported range.");
         }
-        const result: AnimalResult = { round: totals.spins, bet, selections: chosen, ...outcome };
+        const result: AnimalResult = { round: totals.spins, stakes: chosen, ...outcome };
         return {
           ...state,
           balance,
           freeSpins,
           animal: {
-            selections: chosen,
+            stakes: chosen,
             result,
             history: [result, ...state.animal.history].slice(0, HISTORY_LIMIT),
             totals,

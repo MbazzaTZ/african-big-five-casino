@@ -13,7 +13,7 @@ import {
   type Evaluation,
 } from "./engine/game";
 import { AUTO_COUNTS, BETS, GAMES, SPEEDS, createSessionStore, type AnimalResult, type GameId, type Session } from "./engine/session";
-import { MAX_SELECTIONS, WHEEL_SIZE, animalById, type AnimalId } from "./engine/animal";
+import { MAX_SELECTIONS, MIN_STAKE, WHEEL_SIZE, animalById, type AnimalId, type AnimalStake } from "./engine/animal";
 import { AnimalSpin } from "./AnimalSpin";
 import { Sfx } from "./sound";
 import "./App.css";
@@ -196,10 +196,10 @@ function App() {
   const [animalHighlight, setAnimalHighlight] = useState<number | null>(null);
   const [animalSpinning, setAnimalSpinning] = useState(false);
   // Selections shown while their saves are still queued. Cleared once every save has settled.
-  const [animalDraft, setAnimalDraft] = useState<AnimalId[] | null>(null);
+  const [animalDraft, setAnimalDraft] = useState<AnimalStake[] | null>(null);
   const animalSaves = useRef<Promise<unknown>>(Promise.resolve());
   const animalSavesPending = useRef(0);
-  const animalSelections: AnimalId[] = animalDraft ?? session?.animal.selections ?? [];
+  const animalStakes: AnimalStake[] = animalDraft ?? session?.animal.stakes ?? [];
 
   const [sfx] = useState(() => new Sfx(true));
   const timers = useRef<TimerBag>({ current: [] });
@@ -457,23 +457,41 @@ function App() {
     savePreferences({ game: next });
   }
 
-  function toggleAnimal(id: AnimalId) {
-    if (!session || storageError || animalSpinning || busy.current) return;
-    const current = animalSelections;
-    if (!current.includes(id) && current.length >= MAX_SELECTIONS) {
-      pushToast("warn", "Choose up to 5", "Remove a symbol before adding another.");
-      return;
-    }
-    const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+  /** Saves the stakes in order: a quick second change builds on the first. */
+  function saveAnimalStakes(next: AnimalStake[]) {
     setAnimalDraft(next);
-    // Saves run one after another, so a quick second click builds on the first.
     animalSavesPending.current += 1;
     animalSaves.current = animalSaves.current
-      .then(() => updateSession(sessionStore.setAnimalSelections(next)))
+      .then(() => updateSession(sessionStore.setAnimalStakes(next)))
       .finally(() => {
         animalSavesPending.current -= 1;
         if (animalSavesPending.current === 0) setAnimalDraft(null);
       });
+  }
+
+  /** Taps a wheel segment: adds the symbol at the minimum stake, or removes it. */
+  function toggleAnimal(id: AnimalId) {
+    if (!session || storageError || animalSpinning || busy.current) return;
+    const current = animalStakes;
+    if (current.some(stake => stake.id === id)) {
+      saveAnimalStakes(current.filter(stake => stake.id !== id));
+      return;
+    }
+    if (current.length >= MAX_SELECTIONS) {
+      pushToast("warn", "Choose up to 5", "Remove a symbol before adding another.");
+      return;
+    }
+    saveAnimalStakes([...current, { id, amount: MIN_STAKE }]);
+  }
+
+  /** Sets one symbol's stake. Refuses amounts that the balance cannot cover. */
+  function setAnimalAmount(id: AnimalId, amount: number): boolean {
+    if (!session || storageError || animalSpinning || busy.current) return false;
+    const total = animalStakes.reduce((sum, stake) => sum + stake.amount, 0);
+    const current = animalStakes.find(stake => stake.id === id)?.amount ?? 0;
+    if (total - current + amount > session.balance) return false;
+    saveAnimalStakes(animalStakes.map(stake => (stake.id === id ? { id, amount } : stake)));
+    return true;
   }
 
   // Moves the highlight around the wheel, slowing down, and stops on the target segment.
@@ -499,7 +517,7 @@ function App() {
       pushToast("win", `${outcome.freeSpins} free Casino spins`, `${name} landed. Open Casino to play them.`);
       if (notify) sfx.vibrate(60);
     } else if (outcome.win) {
-      sfx.win(outcome.payout / outcome.bet);
+      sfx.win(outcome.payout / outcome.winStake);
       pushToast("win", `Win: TZS ${money(outcome.payout)}`, `${name} landed.`);
       if (notify) sfx.vibrate(60);
     } else {
@@ -511,11 +529,12 @@ function App() {
   // Stake, draw and payout are committed before the wheel moves. The animation then goes to the stored segment.
   async function spinAnimal() {
     if (!session || storageError || busy.current || animalSpinning || animalSavesPending.current > 0) return;
-    const selections = session.animal.selections;
-    if (!selections.length || session.balance < selections.length * session.bet) return;
+    const stakes = session.animal.stakes;
+    const total = stakes.reduce((sum, stake) => sum + stake.amount, 0);
+    if (!stakes.length || session.balance < total) return;
     busy.current = true;
     setAnimalSpinning(true);
-    const update = await updateSession(sessionStore.spinAnimal(session.revision, selections));
+    const update = await updateSession(sessionStore.spinAnimal(session.revision, stakes));
     const outcome = update?.state.animal.result;
     if (!update?.applied || !outcome) {
       busy.current = false;
@@ -703,15 +722,14 @@ function App() {
       {game === "animal" ? (
         <AnimalSpin
           balance={balance}
-          bet={bet}
-          selections={animalSelections}
+          stakes={animalStakes}
           result={animalResult}
           highlight={animalSpinning ? animalHighlight : (animalResult?.segment ?? null)}
           spinning={animalSpinning}
           saving={animalDraft !== null}
           locked={unavailable}
           onToggle={toggleAnimal}
-          onBet={amount => savePreferences({ bet: amount })}
+          onAmount={setAnimalAmount}
           onSpin={() => void spinAnimal()}
         />
       ) : (

@@ -25,11 +25,11 @@ or with a combo. Rates are fractions, so 0.85 represents 85%.
 
 ## Animal Spin (demo paytable)
 
-A second game on the same virtual-credit balance. The player taps up to 5 segments on a 30-segment wheel; the wheel lands on one.
+A second game on the same virtual-credit balance. The player taps up to 5 symbols on a 30-segment wheel and sets a stake for each one. The wheel lands on one segment.
 
-- Stake = selections × bet. Each selection is staked separately.
-- A paying symbol wins if it lands on a selected segment: payout = bet × multiplier. Otherwise the stake is lost.
-- Free wins if it lands on a selected segment: no credits, but 5 free Casino spins are added to the Casino.
+- Each symbol has its own stake: a whole TZS amount from 100 to 1,000,000, set by typing or quick adds. The total stake is the sum, and it must not exceed the balance.
+- A paying symbol wins if the wheel lands on one of its segments: payout = that symbol's stake × multiplier. Stakes on other symbols are lost.
+- Free wins if it lands on a Free segment: no credits, but 5 free Casino spins are added to the Casino.
 - Segment layout: a fixed, shuffled order (`WHEEL` in `src/engine/animal.ts`), so a saved result is the same after a refresh.
 
 | Symbol | Segments | Win chance | Multiplier | Expected return |
