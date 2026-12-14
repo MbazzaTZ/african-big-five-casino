@@ -4,6 +4,7 @@ import {
   COLS,
   FREE_SPIN_AWARD,
   JACKPOT_PRIZE,
+  PAYOUT_SCALE,
   SYMBOLS,
   generateBoard,
   multiplierFor,
@@ -667,7 +668,7 @@ function App() {
                     <img src={`/images/${s.id}.webp`} alt="" className="paytable-image" />
                     {s.name}
                   </th>
-                  {[3, 4, 5].map(count => <td key={count}>{s.payout * multiplierFor(count)}× bet</td>)}
+                  {[3, 4, 5].map(count => <td key={count}>{Number((s.payout * multiplierFor(count) * PAYOUT_SCALE).toFixed(2))}× bet</td>)}
                 </tr>
               ))}
             </tbody>

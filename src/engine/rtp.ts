@@ -2,6 +2,7 @@ import {
   COLS,
   JACKPOT_PRIZE,
   JACKPOT_SYMBOL_ID,
+  PAYOUT_SCALE,
   ROWS,
   SYMBOLS,
   evaluateBoard,
@@ -30,10 +31,10 @@ export function expectedRtp(bet = 100) {
     const diagonal = p ** 3 * multiplierFor(3);
     // A full diamond row pays the jackpot instead of the bet-based row payout.
     const rowPayout = symbol.id === JACKPOT_SYMBOL_ID
-      ? (ROWS * (horizontal - p ** 5 * multiplierFor(5))) * symbol.payout * bet
+      ? (ROWS * (horizontal - p ** 5 * multiplierFor(5))) * symbol.payout * PAYOUT_SCALE * bet
         + ROWS * p ** 5 * JACKPOT_PRIZE
-      : ROWS * horizontal * symbol.payout * bet;
-    return rtp + rowPayout + symbol.payout * bet * (COLS * vertical + DIAGONAL_COUNT * diagonal);
+      : ROWS * horizontal * symbol.payout * PAYOUT_SCALE * bet;
+    return rtp + rowPayout + symbol.payout * PAYOUT_SCALE * bet * (COLS * vertical + DIAGONAL_COUNT * diagonal);
   }, 0);
   return perBet / bet;
 }

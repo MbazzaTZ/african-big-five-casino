@@ -1,6 +1,12 @@
 ﻿export const ROWS = 3;
 export const COLS = 5;
 
+/**
+ * Scales every line payout from the paytable. The paytable is tuned so the
+ * simulated return to players, free spins included, sits near 92%.
+ */
+export const PAYOUT_SCALE = 0.7;
+
 /** Five diamonds across one row pay this fixed prize, whatever the bet. */
 export const JACKPOT_PRIZE = 1_000_000;
 export const JACKPOT_SYMBOL_ID = "diamond";
@@ -132,7 +138,7 @@ export function evaluateBoard(board: Board, bet: number): Evaluation {
         wins.push({
           direction,
           cells: cells.slice(start, end).map(([a, b]) => `${a}-${b}`),
-          amount: jackpot ? JACKPOT_PRIZE : bet * symbol.payout * multiplier,
+          amount: jackpot ? JACKPOT_PRIZE : Math.round(bet * symbol.payout * multiplier * PAYOUT_SCALE),
           name: jackpot ? "Jackpot" : symbol.name,
           count,
           ...(jackpot ? { jackpot: true } : {}),

@@ -48,10 +48,10 @@ describe("IndexedDB game state", () => {
     const { revision } = await store.load();
     const paid = (await store.spin(revision)).state;
     // The paid combo awards 5 spins. Each free spin pays out and leaves the balance untouched.
-    expect(paid).toMatchObject({ balance: 25500, freeSpins: 5 });
+    expect(paid).toMatchObject({ balance: 20820, freeSpins: 5 });
     const free = (await store.spin(paid.revision)).state;
-    expect(free).toMatchObject({ balance: 25500 + 15600, freeSpins: 4 });
-    expect(free.history[0]).toMatchObject({ free: true, bet: 0, payout: 15600, net: 15600 });
+    expect(free).toMatchObject({ balance: 20820 + 10920, freeSpins: 4 });
+    expect(free.history[0]).toMatchObject({ free: true, bet: 0, payout: 10920, net: 10920 });
     expect(free.totals).toMatchObject({ spins: 2, bet: 100 });
   });
 
@@ -78,11 +78,11 @@ describe("IndexedDB game state", () => {
     const { revision } = await first.load();
     const { state } = await first.spin(revision);
     expect(state).toMatchObject({
-      balance: 25500,
+      balance: 20820,
       board: allLions(),
-      result: { total: 15600, combo: true },
-      history: [{ round: 1, bet: 100, payout: 15600, net: 15500, combo: true }],
-      totals: { spins: 1, bet: 100, payout: 15600, wins: 1 },
+      result: { total: 10920, combo: true },
+      history: [{ round: 1, bet: 100, payout: 10920, net: 10820, combo: true, free: false }],
+      totals: { spins: 1, bet: 100, payout: 10920, wins: 1 },
     });
     const reopened = createSessionStore(name, noLegacy, draw);
     expect(await reopened.load()).toEqual(state);

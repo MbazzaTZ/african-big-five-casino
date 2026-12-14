@@ -3,6 +3,7 @@ import {
   COLS,
   FREE_SPIN_AWARD,
   JACKPOT_PRIZE,
+  PAYOUT_SCALE,
   ROWS,
   SYMBOLS,
   evaluateBoard,
@@ -137,8 +138,8 @@ describe("evaluateBoard", () => {
       ["buffalo", "rhino", "silver", "buffalo", "rhino"],
     ]);
     const result = evaluateBoard(b, 100);
-    // diamond payout 10 x bet 100 x multiplier 1
-    expect(result.total).toBe(1000);
+    // diamond payout 10 x bet 100 x multiplier 1 x scale
+    expect(result.total).toBe(10 * 100 * PAYOUT_SCALE);
     expect(result.wins).toHaveLength(1);
     expect(result.wins[0]).toMatchObject({ direction: "Horizontal", count: 3, name: "Diamond" });
     expect(result.winningCells).toEqual(["0-0", "0-1", "0-2"]);
@@ -151,7 +152,7 @@ describe("evaluateBoard", () => {
       ["buffalo", "rhino", "silver", "buffalo", "rhino"],
     ]);
     // lion payout 6 x bet 200 x 5
-    expect(evaluateBoard(b, 200).total).toBe(6 * 200 * 5);
+    expect(evaluateBoard(b, 200).total).toBe(6 * 200 * 5 * PAYOUT_SCALE);
   });
 
   it("pays a 4-symbol run at x2", () => {
@@ -161,7 +162,7 @@ describe("evaluateBoard", () => {
       ["buffalo", "rhino", "silver", "buffalo", "rhino"],
     ]);
     const horizontal = evaluateBoard(b, 100).wins.find(w => w.direction === "Horizontal");
-    expect(horizontal?.amount).toBe(8 * 100 * 2);
+    expect(horizontal?.amount).toBe(8 * 100 * 2 * PAYOUT_SCALE);
   });
 
   it("pays a diagonal run of 3 in either diagonal direction", () => {
@@ -192,7 +193,7 @@ describe("evaluateBoard", () => {
     expect(result.combo).toBe(true);
     expect(result.wins.some(w => w.direction === "Vertical")).toBe(true);
     expect(result.wins.some(w => w.direction === "Horizontal")).toBe(true);
-    expect(result.total).toBe(1200);
+    expect(result.total).toBe(1200 * PAYOUT_SCALE);
     expect(result.wins).toHaveLength(2);
     expect(result.winningCells).toHaveLength(5);
   });
@@ -203,7 +204,7 @@ describe("evaluateBoard", () => {
       ["buffalo", "rhino", "silver", "buffalo", "gold"],
       ["rhino", "buffalo", "rhino", "silver", "gold"],
     ]);
-    expect(evaluateBoard(b, 100)).toMatchObject({ combo: true, total: 1400 });
+    expect(evaluateBoard(b, 100)).toMatchObject({ combo: true, total: Math.round(1400 * PAYOUT_SCALE) });
   });
 
   it("never reports a run shorter than 3", () => {
