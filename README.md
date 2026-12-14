@@ -1,6 +1,6 @@
 # African Big Five Casino
 
-A virtual five-reel slot game. Line up three or more matching animals across or down the reels to win. Credits are virtual only; no real money is wagered.
+A virtual five-reel slot game. Line up three or more matching animals across, down or on a diagonal to win. Credits are virtual only; no real money is wagered.
 
 ## Features
 

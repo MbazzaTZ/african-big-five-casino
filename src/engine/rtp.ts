@@ -1,5 +1,7 @@
 import { COLS, ROWS, SYMBOLS, evaluateBoard, generateBoard, multiplierFor, seededRng } from "./game.ts";
 
+const DIAGONAL_COUNT = 2 * (COLS - ROWS + 1);
+
 /** Expected gross payout per credit for the current independent-cell 3 × 5 board. */
 export function expectedRtp() {
   const weight = SYMBOLS.reduce((sum, symbol) => sum + symbol.weight, 0);
@@ -11,7 +13,8 @@ export function expectedRtp() {
       + 2 * p ** 4 * other * multiplierFor(4)
       + p ** 5 * multiplierFor(5);
     const vertical = p ** 3 * multiplierFor(3);
-    return rtp + symbol.payout * (ROWS * horizontal + COLS * vertical);
+    const diagonal = p ** 3 * multiplierFor(3);
+    return rtp + symbol.payout * (ROWS * horizontal + COLS * vertical + DIAGONAL_COUNT * diagonal);
   }, 0);
 }
 

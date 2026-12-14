@@ -89,9 +89,9 @@ describe("evaluateBoard", () => {
   });
   it("pays nothing when there is no run of 3", () => {
     const b = board([
-      ["lion", "gold", "lion", "gold", "lion"],
-      ["gold", "lion", "gold", "lion", "gold"],
-      ["lion", "gold", "lion", "gold", "lion"],
+      ["leopard", "elephant", "buffalo", "elephant", "diamond"],
+      ["diamond", "diamond", "silver", "rhino", "elephant"],
+      ["diamond", "lion", "silver", "silver", "lion"],
     ]);
     const result = evaluateBoard(b, 100);
     expect(result.total).toBe(0);
@@ -129,7 +129,25 @@ describe("evaluateBoard", () => {
       ["silver", "buffalo", "rhino", "silver", "buffalo"],
       ["buffalo", "rhino", "silver", "buffalo", "rhino"],
     ]);
-    expect(evaluateBoard(b, 100).total).toBe(8 * 100 * 2);
+    const horizontal = evaluateBoard(b, 100).wins.find(w => w.direction === "Horizontal");
+    expect(horizontal?.amount).toBe(8 * 100 * 2);
+  });
+
+  it("pays a diagonal run of 3 in either diagonal direction", () => {
+    // Down-right diagonal (0,0), (1,1), (2,2) are all diamonds.
+    const downRight = board([
+      ["diamond", "silver", "silver", "silver", "silver"],
+      ["silver", "diamond", "silver", "silver", "silver"],
+      ["silver", "silver", "diamond", "silver", "silver"],
+    ]);
+    expect(evaluateBoard(downRight, 100).wins.some(w => w.direction === "Diagonal" && w.count === 3)).toBe(true);
+    // Up-right diagonal (2,0), (1,1), (0,2) are all diamonds.
+    const upRight = board([
+      ["silver", "silver", "diamond", "silver", "silver"],
+      ["silver", "diamond", "silver", "silver", "silver"],
+      ["diamond", "silver", "silver", "silver", "silver"],
+    ]);
+    expect(evaluateBoard(upRight, 100).wins.some(w => w.direction === "Diagonal" && w.count === 3)).toBe(true);
   });
 
   it("pays vertical runs and flags a combo when both directions win", () => {
@@ -159,7 +177,7 @@ describe("evaluateBoard", () => {
 
   it("never reports a run shorter than 3", () => {
     const b = board([
-      ["lion", "lion", "gold", "rhino", "silver"],
+      ["lion", "lion", "gold", "elephant", "silver"],
       ["silver", "buffalo", "rhino", "gold", "buffalo"],
       ["buffalo", "rhino", "silver", "buffalo", "rhino"],
     ]);

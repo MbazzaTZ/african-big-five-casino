@@ -484,7 +484,7 @@ function App() {
           <ul className="win-list" aria-label="Winning lines">
             {result.wins.map((win, i) => (
               <li key={i}>
-                {win.name}, {win.count} {win.direction === "Horizontal" ? "across" : "down"}: +{money(win.amount)}
+                {win.name}, {win.count} {win.direction === "Horizontal" ? "across" : win.direction === "Diagonal" ? "diagonal" : "down"}: +{money(win.amount)}
               </li>
             ))}
           </ul>
@@ -571,7 +571,7 @@ function App() {
         <section className="panel" aria-labelledby="paytable-heading">
           <h2 id="paytable-heading">Paytable</h2>
           <p className="panel-note">
-            Three or more matching symbols in a continuous horizontal or vertical run pay once per run.
+            Three or more matching symbols in a continuous horizontal, vertical or diagonal line pay once per line.
             A combo means both directions win on the same spin. Their payouts add together, even if
             they share a symbol.
           </p>

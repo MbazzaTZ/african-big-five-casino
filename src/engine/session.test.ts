@@ -7,9 +7,11 @@ let nextDatabase = 0;
 const databaseName = () => `session-test-${++nextDatabase}`;
 const noLegacy = () => ({ getItem: () => null });
 const allLions = () => generateBoard(() => 0);
-const losingBoard = () => Array.from({ length: 3 }, (_, row) =>
-  Array.from({ length: 5 }, (_, col) => SYMBOLS[(row + col) % 3]),
-);
+const losingBoard = () => [
+  ["leopard", "elephant", "buffalo", "elephant", "diamond"],
+  ["diamond", "diamond", "silver", "rhino", "elephant"],
+  ["diamond", "lion", "silver", "silver", "lion"],
+].map(row => row.map(id => SYMBOLS.find(symbol => symbol.id === id)!));
 
 describe("IndexedDB game state", () => {
   it("migrates the three stored legacy values once and preserves preferences on reload", async () => {
@@ -48,11 +50,11 @@ describe("IndexedDB game state", () => {
     const { revision } = await first.load();
     const { state } = await first.spin(revision);
     expect(state).toMatchObject({
-      balance: 21900,
+      balance: 25500,
       board: allLions(),
-      result: { total: 12000, combo: true },
-      history: [{ round: 1, bet: 100, payout: 12000, net: 11900, combo: true }],
-      totals: { spins: 1, bet: 100, payout: 12000, wins: 1 },
+      result: { total: 15600, combo: true },
+      history: [{ round: 1, bet: 100, payout: 15600, net: 15500, combo: true }],
+      totals: { spins: 1, bet: 100, payout: 15600, wins: 1 },
     });
     const reopened = createSessionStore(name, noLegacy, draw);
     expect(await reopened.load()).toEqual(state);

@@ -16,7 +16,7 @@ export type SymbolItem = (typeof SYMBOLS)[number];
 export type Board = SymbolItem[][];
 
 export interface Win {
-  direction: "Horizontal" | "Vertical";
+  direction: "Horizontal" | "Vertical" | "Diagonal";
   cells: string[];
   amount: number;
   name: string;
@@ -34,7 +34,9 @@ export type Rng = () => number;
 
 const SYMBOL_BY_ID = new Map<string, SymbolItem>(SYMBOLS.map(symbol => [symbol.id, symbol]));
 const TOTAL_WEIGHT = SYMBOLS.reduce((sum, symbol) => sum + symbol.weight, 0);
-const MAX_PAYOUT_MULTIPLE = (ROWS * 5 + COLS) * Math.max(...SYMBOLS.map(symbol => symbol.payout));
+// Horizontal rows (x5 each), vertical columns, and the 3-cell diagonals (x1 each).
+const DIAGONAL_COUNT = 2 * (COLS - ROWS + 1);
+const MAX_PAYOUT_MULTIPLE = (ROWS * 5 + COLS + DIAGONAL_COUNT) * Math.max(...SYMBOLS.map(symbol => symbol.payout));
 
 /** A repeatable 32-bit generator for tests and simulations. */
 export function seededRng(seed: number): Rng {
@@ -135,6 +137,12 @@ export function evaluateBoard(board: Board, bet: number): Evaluation {
 
   for (let c = 0; c < COLS; c++) {
     scan(Array.from({ length: ROWS }, (_, r): [number, number] => [r, c]), "Vertical");
+  }
+
+  // Diagonals that span all ROWS rows: down-right from row 0 and up-right from the last row.
+  for (let c = 0; c + ROWS <= COLS; c++) {
+    scan(Array.from({ length: ROWS }, (_, i): [number, number] => [i, c + i]), "Diagonal");
+    scan(Array.from({ length: ROWS }, (_, i): [number, number] => [ROWS - 1 - i, c + i]), "Diagonal");
   }
 
   const combo =
