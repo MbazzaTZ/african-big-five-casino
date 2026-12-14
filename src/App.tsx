@@ -2,6 +2,8 @@
 import { Volume2, VolumeX, Bell, BellOff, RotateCcw, Info, X } from "lucide-react";
 import {
   COLS,
+  FREE_SPIN_AWARD,
+  JACKPOT_PRIZE,
   SYMBOLS,
   generateBoard,
   multiplierFor,
@@ -64,6 +66,51 @@ function ToastItem({ toast, onDone }: { toast: Toast; onDone: (id: number) => vo
   );
 }
 
+/** Full-screen jackpot card: the prize counts up from zero, with confetti. */
+function JackpotOverlay({ amount, onClose }: { amount: number; onClose: () => void }) {
+  const [shown, setShown] = useState(0);
+
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = reduced ? 0 : 4000;
+    const start = performance.now();
+    let frame = 0;
+    function tick(now: number) {
+      const progress = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
+      // Ease out, so the count slows as it reaches the prize.
+      setShown(Math.round(amount * (1 - Math.pow(1 - progress, 3))));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [amount]);
+
+  return (
+    <div className="jackpot-overlay" role="dialog" aria-modal="true" aria-labelledby="jackpot-title">
+      {Array.from({ length: 36 }, (_, i) => (
+        <span
+          key={i}
+          className="confetti"
+          aria-hidden="true"
+          style={{
+            left: `${(i * 37) % 100}%`,
+            animationDelay: `${(i % 9) * 0.2}s`,
+            background: ["#f0be5a", "#d99a2b", "#8fc27a", "#e07a5f"][i % 4],
+          }}
+        />
+      ))}
+      <div className="jackpot-card">
+        <p className="jackpot-kicker">Five diamonds in a row</p>
+        <h2 id="jackpot-title">Jackpot!</h2>
+        <p className="jackpot-amount" aria-live="polite">TZS {money(shown)}</p>
+        <button type="button" className="spin" autoFocus onClick={onClose}>
+          Collect
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [session, setSession] = useState<Session>();
   const [animatingSession, setAnimatingSession] = useState<Session | null>(null);
@@ -77,12 +124,14 @@ function App() {
   const { balance = 0, history = [],
     totals = { spins: 0, bet: 0, payout: 0, wins: 0 } } = animatingSession ?? session ?? {};
   const board = preview ?? session?.board ?? placeholder;
+  const freeSpins = session?.freeSpins ?? 0;
   const result = spinning ? null : session?.result;
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [paytable, setPaytable] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [autoActive, setAutoActive] = useState(false);
   const [autoLeft, setAutoLeft] = useState(0);
+  const [jackpotWin, setJackpotWin] = useState<number | null>(null);
 
   const [sfx] = useState(() => new Sfx(true));
   const timers = useRef<TimerBag>({ current: [] });
@@ -208,8 +257,9 @@ function App() {
   }
 
   async function spin(auto = false) {
-    if (!session || storageError || busy.current || balance < bet || (!auto && autoActive)) return;
+    if (!session || storageError || busy.current || (balance < bet && freeSpins === 0) || (!auto && autoActive)) return;
 
+    const wasFree = freeSpins > 0;
     busy.current = true;
     setSpinning(true);
     const update = await updateSession(sessionStore.spin(session.revision));
@@ -223,6 +273,8 @@ function App() {
 
     clearTimers(timers.current);
     const { board: finalBoard, result: outcome, balance: newBalance, bet: stake } = update.state;
+    // Free spins from a paid combo are announced once, when the paid spin lands.
+    const awarded = !wasFree && outcome.freeSpins > 0;
     setAnimatingSession({ ...session, balance: newBalance - outcome.total });
     setPreview(board);
     const { spinMs, stagger } = SPEEDS[speed];
@@ -258,16 +310,22 @@ function App() {
             setAnimatingSession(null);
             setPreview(null);
             setSpinning(false);
-            announceResult(outcome, stake, newBalance);
+            announceResult(outcome, stake, newBalance, awarded);
           }
         }, spinMs + c * stagger)
       );
     }
   }
 
-  function announceResult(outcome: Evaluation, stake: number, newBalance: number) {
+  function announceResult(outcome: Evaluation, stake: number, newBalance: number, awarded: boolean) {
     const big = outcome.total >= stake * 10;
-    if (outcome.total > 0) {
+    if (outcome.jackpot) {
+      sfx.jackpot();
+      setJackpotWin(outcome.total);
+      pushToast("gold", `Jackpot: TZS ${money(JACKPOT_PRIZE)}`, "Five diamonds in a row.");
+      notifyBackground("Jackpot", `TZS ${money(JACKPOT_PRIZE)} from five diamonds`);
+      if (notify) sfx.vibrate([120, 60, 120, 60, 240]);
+    } else if (outcome.total > 0) {
       const names = [...new Set(outcome.wins.map(w => w.name))].join(", ");
       if (outcome.combo) {
         sfx.combo();
@@ -286,7 +344,11 @@ function App() {
       sfx.loss();
     }
 
-    if (newBalance < BETS[0]) {
+    if (awarded) {
+      pushToast("gold", `Combo: ${FREE_SPIN_AWARD} free spins`, "Played automatically. They cost nothing.");
+    }
+
+    if (newBalance < BETS[0] && freeSpins === 0) {
       setTimeout(() => sfx.empty(), 400);
       pushToast("warn", "Out of credits", "Reset the demo to play again.");
       notifyBackground("Out of credits", "Reset the demo to keep playing.");
@@ -334,7 +396,7 @@ function App() {
         pushToast("info", "Auto spins finished", `${autoSpins} spins played.`);
         return;
       }
-      if (balance < bet) {
+      if (balance < bet && freeSpins === 0) {
         setAutoActive(false);
         setAutoLeft(0);
         pushToast("warn", "Auto stopped", "Not enough credits for the next bet.");
@@ -344,7 +406,14 @@ function App() {
       spinRef.current(true);
     }, speed === "Turbo" ? 250 : 700);
     return () => window.clearTimeout(id);
-  }, [autoActive, spinning, autoLeft, balance, bet, speed, autoSpins, pushToast, storageError]);
+  }, [autoActive, spinning, autoLeft, balance, bet, speed, autoSpins, pushToast, storageError, freeSpins]);
+
+  // Free spins play themselves between paid spins, and wait while a jackpot card is open.
+  useEffect(() => {
+    if (autoActive || freeSpins === 0 || spinning || storageError || !session || jackpotWin !== null) return;
+    const id = window.setTimeout(() => spinRef.current(true), speed === "Turbo" ? 250 : 900);
+    return () => window.clearTimeout(id);
+  }, [autoActive, freeSpins, spinning, storageError, session, jackpotWin, speed]);
 
   useEffect(() => {
     spinRef.current = spin;
@@ -355,7 +424,7 @@ function App() {
   const net = totals.payout - totals.bet;
   const winRate = totals.spins ? Math.round((totals.wins / totals.spins) * 100) : 0;
   const unavailable = !session || storageError;
-  const outOfCredits = balance < bet;
+  const outOfCredits = balance < bet && freeSpins === 0;
   // Each spin costs one bet, so the balance covers at most this many spins.
   const eligibleSpins = Math.floor(balance / bet);
   const autoCost = autoSpins * bet;
@@ -372,6 +441,7 @@ function App() {
     if (!session) return "Loading saved game…";
     if (spinning) return "Spinning…";
     if (autoActive) return `Auto spins left: ${autoLeft}`;
+    if (freeSpins > 0) return `Free spin: ${freeSpins} left, no cost`;
     if (result && result.total > 0) {
       return `${result.combo ? "Combo" : "Win"}: TZS ${money(result.total)}`;
     }
@@ -430,6 +500,7 @@ function App() {
         </div>
       </header>
 
+      {jackpotWin !== null && <JackpotOverlay amount={jackpotWin} onClose={() => setJackpotWin(null)} />}
       <div className="toasts" aria-live="polite">
         {toasts.map(toast => (
           <ToastItem key={toast.id} toast={toast} onDone={dismissToast} />
@@ -479,6 +550,10 @@ function App() {
         <p className="result" aria-live="polite">
           {statusText()}
         </p>
+
+        {freeSpins > 0 && (
+          <p className="free-spins" role="status">Free spins left: {freeSpins}</p>
+        )}
 
         {result && result.wins.length > 0 && !spinning && (
           <ul className="win-list" aria-label="Winning lines">
@@ -573,7 +648,8 @@ function App() {
           <p className="panel-note">
             Three or more matching symbols in a continuous horizontal, vertical or diagonal line pay once per line.
             A combo means both directions win on the same spin. Their payouts add together, even if
-            they share a symbol.
+            they share a symbol. A combo also awards {FREE_SPIN_AWARD} free spins, which cost nothing.
+            Five diamonds in one row win the jackpot of TZS {money(JACKPOT_PRIZE)}, whatever your bet.
           </p>
           <table className="paytable">
             <thead>

@@ -1,6 +1,12 @@
 ﻿export const ROWS = 3;
 export const COLS = 5;
 
+/** Five diamonds across one row pay this fixed prize, whatever the bet. */
+export const JACKPOT_PRIZE = 1_000_000;
+export const JACKPOT_SYMBOL_ID = "diamond";
+/** A combo (a horizontal and a vertical win on one spin) awards this many free spins. */
+export const FREE_SPIN_AWARD = 5;
+
 export const SYMBOLS = [
   { id: "lion", icon: "🦁", name: "Simba", payout: 6, weight: 12 },
   { id: "elephant", icon: "🐘", name: "Tembo", payout: 5, weight: 13 },
@@ -21,11 +27,14 @@ export interface Win {
   amount: number;
   name: string;
   count: number;
+  jackpot?: boolean;
 }
 
 export interface Evaluation {
   wins: Win[];
   combo: boolean;
+  jackpot: boolean;
+  freeSpins: number;
   total: number;
   winningCells: string[];
 }
@@ -118,12 +127,15 @@ export function evaluateBoard(board: Board, bet: number): Evaluation {
 
       const multiplier = multiplierFor(count);
       if (multiplier > 0) {
+        // A full row of diamonds is the jackpot and replaces that row's normal payout.
+        const jackpot = direction === "Horizontal" && count === COLS && symbol.id === JACKPOT_SYMBOL_ID;
         wins.push({
           direction,
           cells: cells.slice(start, end).map(([a, b]) => `${a}-${b}`),
-          amount: bet * symbol.payout * multiplier,
-          name: symbol.name,
+          amount: jackpot ? JACKPOT_PRIZE : bet * symbol.payout * multiplier,
+          name: jackpot ? "Jackpot" : symbol.name,
           count,
+          ...(jackpot ? { jackpot: true } : {}),
         });
       }
 
@@ -154,6 +166,8 @@ export function evaluateBoard(board: Board, bet: number): Evaluation {
   return {
     wins,
     combo,
+    jackpot: wins.some(w => w.jackpot === true),
+    freeSpins: combo ? FREE_SPIN_AWARD : 0,
     total,
     winningCells: [...new Set(wins.flatMap(w => w.cells))],
   };

@@ -25,6 +25,7 @@ interface HistoryEntry {
   payout: number;
   net: number;
   combo: boolean;
+  free: boolean;
 }
 
 export interface Session extends Preferences {
@@ -32,6 +33,8 @@ export interface Session extends Preferences {
   balance: number;
   board: Board;
   result: Evaluation | null;
+  /** Free spins still to play. They cost nothing, so the balance is not debited. */
+  freeSpins: number;
   history: HistoryEntry[];
   totals: { spins: number; bet: number; payout: number; wins: number };
 }
@@ -42,6 +45,7 @@ export function initialSession(): Session {
     balance: START_BALANCE,
     board: generateBoard(),
     result: null,
+    freeSpins: 0,
     bet: BETS[0],
     speed: "Normal",
     autoSpins: AUTO_COUNTS[0],
@@ -133,23 +137,28 @@ export function createSessionStore(
     reset(revision: number) {
       return transact(state => {
         if (state.revision !== revision) return state;
-        const { balance, board, result, history, totals } = initialSession();
-        return { ...state, balance, board, result, history, totals };
+        const { balance, board, result, freeSpins, history, totals } = initialSession();
+        return { ...state, balance, board, result, freeSpins, history, totals };
       });
     },
     spin(revision: number) {
       return transact(state => {
         const bet = state.bet;
-        if (state.revision !== revision || state.balance < bet) return state;
+        const pending = state.freeSpins ?? 0;
+        const free = pending > 0;
+        if (state.revision !== revision || (!free && state.balance < bet)) return state;
 
         // Debit, outcome and payout commit together before the reels animate.
         // Reusing the same revision cannot debit or pay a second time.
+        const cost = free ? 0 : bet;
         const board = makeBoard();
         const result = evaluateBoard(board, bet);
-        const balance = state.balance - bet + result.total;
+        // Free spins do not retrigger: only a paid spin can award them.
+        const freeSpins = free ? pending - 1 : result.freeSpins;
+        const balance = state.balance - cost + result.total;
         const totals = {
           spins: state.totals.spins + 1,
-          bet: state.totals.bet + bet,
+          bet: state.totals.bet + cost,
           payout: state.totals.payout + result.total,
           wins: state.totals.wins + Number(result.total > 0),
         };
@@ -158,12 +167,21 @@ export function createSessionStore(
         }
         const entry = {
           round: totals.spins,
-          bet,
+          bet: cost,
           payout: result.total,
-          net: result.total - bet,
+          net: result.total - cost,
           combo: result.combo,
+          free,
         };
-        return { ...state, balance, board, result, totals, history: [entry, ...state.history].slice(0, HISTORY_LIMIT) };
+        return {
+          ...state,
+          balance,
+          board,
+          result,
+          freeSpins,
+          totals,
+          history: [entry, ...state.history].slice(0, HISTORY_LIMIT),
+        };
       });
     },
   };

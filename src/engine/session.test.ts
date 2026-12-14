@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vitest";
-import { generateBoard, SYMBOLS } from "./game";
+import { JACKPOT_PRIZE, generateBoard, SYMBOLS } from "./game";
 import { createSessionStore } from "./session";
 
 let nextDatabase = 0;
@@ -41,6 +41,34 @@ describe("IndexedDB game state", () => {
     const blocked = createSessionStore(databaseName(), () => { throw new Error("Blocked"); }, losingBoard);
     const state = await blocked.load();
     expect((await blocked.spin(state.revision)).state.balance).toBe(9900);
+  });
+
+  it("plays a combo's free spins at no cost and does not retrigger them", async () => {
+    const store = createSessionStore(databaseName(), noLegacy, allLions);
+    const { revision } = await store.load();
+    const paid = (await store.spin(revision)).state;
+    // The paid combo awards 5 spins. Each free spin pays out and leaves the balance untouched.
+    expect(paid).toMatchObject({ balance: 25500, freeSpins: 5 });
+    const free = (await store.spin(paid.revision)).state;
+    expect(free).toMatchObject({ balance: 25500 + 15600, freeSpins: 4 });
+    expect(free.history[0]).toMatchObject({ free: true, bet: 0, payout: 15600, net: 15600 });
+    expect(free.totals).toMatchObject({ spins: 2, bet: 100 });
+  });
+
+  it("settles a jackpot at its fixed prize and keeps the free-spin count", async () => {
+    // Middle row is five diamonds; the outer rows alternate so they pay nothing.
+    const ids = [
+      ["lion", "gold", "lion", "gold", "lion"],
+      ["diamond", "diamond", "diamond", "diamond", "diamond"],
+      ["gold", "lion", "gold", "lion", "gold"],
+    ];
+    const diamonds = () => ids.map(row => row.map(id => SYMBOLS.find(symbol => symbol.id === id)!));
+    const store = createSessionStore(databaseName(), noLegacy, diamonds);
+    const { revision } = await store.load();
+    const { state } = await store.spin(revision);
+    expect(state.result).toMatchObject({ jackpot: true });
+    expect(state.balance).toBe(10000 - 100 + JACKPOT_PRIZE);
+    expect(state.freeSpins).toBe(0);
   });
 
   it("recovers a committed winning board and settlement repeatedly without drawing again", async () => {

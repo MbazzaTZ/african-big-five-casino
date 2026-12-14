@@ -196,6 +196,24 @@ export class Sfx {
     this.bell(t0 + 0.7, 1568, 0.1, 2.0);
   }
 
+  /** Jackpot fanfare: a long coin rain, a rising bell run and a final chime. */
+  jackpot() {
+    if (!this.enabled) return;
+    const audio = this.ready();
+    if (!audio) return;
+    const t0 = audio.ctx.currentTime + 0.05;
+
+    for (let i = 0; i < 60; i++) {
+      const t = t0 + i * 0.05;
+      this.click(t, 5200, 0.09, 0.012);
+      this.bell(t, 1800 + Math.random() * 1800, 0.07, 0.3);
+    }
+    [392, 523, 659, 784, 1047, 1319, 1568].forEach((freq, i) =>
+      this.bell(t0 + 0.2 + i * 0.16, freq, 0.14, 1.8)
+    );
+    this.bell(t0 + 1.6, 2093, 0.12, 3.0);
+  }
+
   /** Soft low thud for a spin with no win. Quiet on purpose. */
   loss() {
     if (!this.enabled) return;

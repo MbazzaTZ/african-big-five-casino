@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   COLS,
+  FREE_SPIN_AWARD,
+  JACKPOT_PRIZE,
   ROWS,
   SYMBOLS,
   evaluateBoard,
@@ -87,6 +89,35 @@ describe("evaluateBoard", () => {
     const altered = original.map(row => row.map(symbol => ({ ...symbol, payout: 99, name: "Other" }))) as unknown as Board;
     expect(evaluateBoard(altered, 100)).toEqual(evaluateBoard(original, 100));
   });
+  it("pays the jackpot for five diamonds in a row, whatever the bet", () => {
+    const b = board([
+      ["silver", "lion", "gold", "rhino", "buffalo"],
+      ["diamond", "diamond", "diamond", "diamond", "diamond"],
+      ["buffalo", "rhino", "silver", "gold", "lion"],
+    ]);
+    const small = evaluateBoard(b, 100);
+    const large = evaluateBoard(b, 2000);
+    expect(small.jackpot).toBe(true);
+    expect(small.wins.find(w => w.jackpot)).toMatchObject({ name: "Jackpot", amount: JACKPOT_PRIZE, direction: "Horizontal" });
+    expect(small.total).toBe(JACKPOT_PRIZE);
+    expect(large.total).toBe(JACKPOT_PRIZE);
+  });
+
+  it("awards free spins only when a horizontal and a vertical win land together", () => {
+    const combo = board([
+      ["lion", "lion", "lion", "gold", "silver"],
+      ["lion", "rhino", "silver", "buffalo", "gold"],
+      ["lion", "buffalo", "rhino", "silver", "lion"],
+    ]);
+    expect(evaluateBoard(combo, 100)).toMatchObject({ combo: true, freeSpins: FREE_SPIN_AWARD });
+    const horizontalOnly = board([
+      ["lion", "lion", "lion", "gold", "silver"],
+      ["silver", "rhino", "buffalo", "buffalo", "gold"],
+      ["gold", "buffalo", "rhino", "silver", "lion"],
+    ]);
+    expect(evaluateBoard(horizontalOnly, 100)).toMatchObject({ combo: false, freeSpins: 0 });
+  });
+
   it("pays nothing when there is no run of 3", () => {
     const b = board([
       ["leopard", "elephant", "buffalo", "elephant", "diamond"],

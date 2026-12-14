@@ -746,3 +746,71 @@ button:disabled {
 .auto-advice.denied {
   color: var(--loss);
 }
+
+/* Free spins counter */
+.free-spins {
+  margin: 0.5rem 0 0;
+  color: var(--ochre-strong);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Jackpot card and confetti */
+.jackpot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: rgba(23, 17, 11, 0.86);
+}
+
+.jackpot-card {
+  position: relative;
+  min-width: min(90vw, 420px);
+  padding: 2.25rem 2rem;
+  text-align: center;
+  border: 1px solid var(--ochre-strong);
+  border-radius: var(--radius);
+  background: var(--ink-raised);
+}
+
+.jackpot-kicker {
+  margin: 0;
+  color: var(--grass);
+}
+
+.jackpot-card h2 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: clamp(2rem, 7vw, 3rem);
+  color: var(--ochre-strong);
+}
+
+.jackpot-amount {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2rem, 8vw, 3.4rem);
+  font-variant-numeric: tabular-nums;
+  color: var(--ochre-strong);
+}
+
+.confetti {
+  position: absolute;
+  top: -16px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: confetti-fall 2.8s linear infinite;
+}
+
+@keyframes confetti-fall {
+  to {
+    transform: translateY(110vh) rotate(720deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}
