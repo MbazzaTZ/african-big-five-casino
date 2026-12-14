@@ -1413,3 +1413,12 @@ button:disabled {
     align-items: center;
   }
 }
+
+/* Stop the rotating wheel from widening the page while it spins (it caused sideways scroll on phones). */
+.wheel {
+  overflow: hidden;
+}
+
+.animal-game {
+  overflow-x: clip;
+}
