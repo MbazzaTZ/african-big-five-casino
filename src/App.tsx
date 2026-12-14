@@ -726,7 +726,7 @@ function App() {
           balance={balance}
           stakes={animalStakes}
           result={animalResult}
-          highlight={animalSpinning ? animalHighlight : (animalResult?.segment ?? null)}
+          highlight={animalSpinning ? animalHighlight : null}
           spinning={animalSpinning}
           saving={animalDraft !== null}
           locked={unavailable}
