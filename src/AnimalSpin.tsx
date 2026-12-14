@@ -151,6 +151,7 @@ export function AnimalSpin({
 
   return (
     <section className="animal-game" aria-label="Animal Spin">
+      <div className="animal-stage">
       <div className="wheel-wrap">
         <div className="wheel-pointer" aria-hidden="true" />
         <div
@@ -187,6 +188,21 @@ export function AnimalSpin({
         </div>
       </div>
 
+        <div className="animal-actions">
+                  <button
+          type="button"
+          className="spin animal-spin"
+          disabled={!canSpin}
+          aria-label={spinning ? "Spinning" : `Spin Animal Spin for TZS ${money(total)}`}
+          onClick={onSpin}
+        >
+          {spinning ? "Wait" : "Spin"}
+        </button>
+
+        <p className="result animal-result" role="status">{resultText}</p>
+        </div>
+      </div>
+
       <div className="animal-controls">
         {stakes.length === 0 ? (
           <p className="stake-empty">No segments chosen. Tap a segment on the wheel.</p>
@@ -214,17 +230,7 @@ export function AnimalSpin({
           <p className="animal-warning">Stakes total more than your balance of TZS {money(balance)}.</p>
         )}
 
-        <button
-          type="button"
-          className="spin animal-spin"
-          disabled={!canSpin}
-          aria-label={spinning ? "Spinning" : `Spin Animal Spin for TZS ${money(total)}`}
-          onClick={onSpin}
-        >
-          {spinning ? "Wait" : "Spin"}
-        </button>
 
-        <p className="result animal-result" role="status">{resultText}</p>
       </div>
     </section>
   );
