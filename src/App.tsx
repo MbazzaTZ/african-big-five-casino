@@ -4,6 +4,7 @@ import {
   COLS,
   SYMBOLS,
   generateBoard,
+  multiplierFor,
   randomSymbol,
   type Board,
   type Evaluation,
@@ -71,8 +72,10 @@ function App() {
   const [placeholder] = useState<Board>(generateBoard);
   const [spinning, setSpinning] = useState(false);
   const [stopped, setStopped] = useState<number>(COLS);
-  const { balance = 0, bet = BETS[0], speed = "Normal", sound = true, notify = true,
-    autoSpins = AUTO_COUNTS[0], history = [], totals = { spins: 0, bet: 0, payout: 0, wins: 0 } } = animatingSession ?? session ?? {};
+  const { bet = BETS[0], speed = "Normal", sound = true, notify = true,
+    autoSpins = AUTO_COUNTS[0] } = session ?? {};
+  const { balance = 0, history = [],
+    totals = { spins: 0, bet: 0, payout: 0, wins: 0 } } = animatingSession ?? session ?? {};
   const board = preview ?? session?.board ?? placeholder;
   const result = spinning ? null : session?.result;
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -568,7 +571,9 @@ function App() {
         <section className="panel" aria-labelledby="paytable-heading">
           <h2 id="paytable-heading">Paytable</h2>
           <p className="panel-note">
-            Payouts are multiples of your bet. Horizontal and vertical wins add together.
+            Three or more matching symbols in a continuous horizontal or vertical run pay once per run.
+            A combo means both directions win on the same spin. Their payouts add together, even if
+            they share a symbol.
           </p>
           <table className="paytable">
             <thead>
@@ -586,9 +591,7 @@ function App() {
                     <img src={`/images/${s.id}.webp`} alt="" className="paytable-image" />
                     {s.name}
                   </th>
-                  <td>{s.payout}× bet</td>
-                  <td>{s.payout * 2}× bet</td>
-                  <td>{s.payout * 5}× bet</td>
+                  {[3, 4, 5].map(count => <td key={count}>{s.payout * multiplierFor(count)}× bet</td>)}
                 </tr>
               ))}
             </tbody>

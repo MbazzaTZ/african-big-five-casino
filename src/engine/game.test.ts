@@ -7,9 +7,11 @@ import {
   generateBoard,
   multiplierFor,
   randomSymbol,
+  seededRng,
   type Board,
   type SymbolItem,
 } from "./game";
+import { expectedRtp, simulateRtp } from "./rtp";
 
 const sym = (id: string): SymbolItem => {
   const found = SYMBOLS.find(s => s.id === id);
@@ -40,6 +42,19 @@ describe("weights and RNG", () => {
     expect(b).toHaveLength(ROWS);
     b.forEach(row => expect(row).toHaveLength(COLS));
   });
+
+  it.each([-0.1, 1, NaN, Infinity])("rejects RNG output %s", value => {
+    expect(() => randomSymbol(() => value)).toThrow(RangeError);
+  });
+
+  it("generates the same sequence of boards from the same seed", () => {
+    const first = seededRng(42);
+    const second = seededRng(42);
+    expect([generateBoard(first), generateBoard(first)]).toEqual([
+      generateBoard(second), generateBoard(second),
+    ]);
+    expect(() => seededRng(-1)).toThrow(RangeError);
+  });
 });
 
 describe("multiplierFor", () => {
@@ -53,6 +68,25 @@ describe("multiplierFor", () => {
 });
 
 describe("evaluateBoard", () => {
+  it.each([0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER])("rejects bet %s", bet => {
+    expect(() => evaluateBoard(generateBoard(), bet)).toThrow(RangeError);
+  });
+
+  it("rejects wrong dimensions, sparse rows and unknown symbols", () => {
+    const full = generateBoard();
+    expect(() => evaluateBoard(full.slice(1), 100)).toThrow(TypeError);
+    expect(() => evaluateBoard([[], ...full.slice(1)], 100)).toThrow(TypeError);
+    delete full[0][0];
+    expect(() => evaluateBoard(full, 100)).toThrow(TypeError);
+    full[0][0] = { id: "unknown" } as unknown as SymbolItem;
+    expect(() => evaluateBoard(full, 100)).toThrow(TypeError);
+  });
+
+  it("pays the canonical table even when a restored symbol object differs", () => {
+    const original = generateBoard(() => 0);
+    const altered = original.map(row => row.map(symbol => ({ ...symbol, payout: 99, name: "Other" }))) as unknown as Board;
+    expect(evaluateBoard(altered, 100)).toEqual(evaluateBoard(original, 100));
+  });
   it("pays nothing when there is no run of 3", () => {
     const b = board([
       ["lion", "gold", "lion", "gold", "lion"],
@@ -109,7 +143,18 @@ describe("evaluateBoard", () => {
     expect(result.combo).toBe(true);
     expect(result.wins.some(w => w.direction === "Vertical")).toBe(true);
     expect(result.wins.some(w => w.direction === "Horizontal")).toBe(true);
-    expect(result.total).toBe(result.wins.reduce((s, w) => s + w.amount, 0));
+    expect(result.total).toBe(1200);
+    expect(result.wins).toHaveLength(2);
+    expect(result.winningCells).toHaveLength(5);
+  });
+
+  it("flags a combo for disjoint wins and pays a run starting in the middle", () => {
+    const b = board([
+      ["silver", "lion", "lion", "lion", "gold"],
+      ["buffalo", "rhino", "silver", "buffalo", "gold"],
+      ["rhino", "buffalo", "rhino", "silver", "gold"],
+    ]);
+    expect(evaluateBoard(b, 100)).toMatchObject({ combo: true, total: 1400 });
   });
 
   it("never reports a run shorter than 3", () => {
@@ -130,5 +175,16 @@ describe("evaluateBoard", () => {
     ]);
     const low = evaluateBoard(b, 100).total;
     expect(evaluateBoard(b, 1000).total).toBe(low * 10);
+  });
+});
+
+describe("return to player", () => {
+  it("reproduces seeded estimates near the calculated return", () => {
+    const result = simulateRtp(25_000, 42);
+    expect(simulateRtp(25_000, 42)).toEqual(result);
+    expect(Math.abs(result.rtp - expectedRtp())).toBeLessThan(0.035);
+    expect(result.approximate95PercentInterval[0]).toBeLessThan(result.rtp);
+    expect(result.approximate95PercentInterval[1]).toBeGreaterThan(result.rtp);
+    expect(result.comboRate).toBeLessThan(result.winRate);
   });
 });

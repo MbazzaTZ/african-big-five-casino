@@ -30,11 +30,34 @@ export interface Evaluation {
   winningCells: string[];
 }
 
-type Rng = () => number;
+export type Rng = () => number;
+
+const SYMBOL_BY_ID = new Map<string, SymbolItem>(SYMBOLS.map(symbol => [symbol.id, symbol]));
+const TOTAL_WEIGHT = SYMBOLS.reduce((sum, symbol) => sum + symbol.weight, 0);
+const MAX_PAYOUT_MULTIPLE = (ROWS * 5 + COLS) * Math.max(...SYMBOLS.map(symbol => symbol.payout));
+
+/** A repeatable 32-bit generator for tests and simulations. */
+export function seededRng(seed: number): Rng {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+    throw new RangeError("Seed must be an unsigned 32-bit integer.");
+  }
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 0x100000000;
+  };
+}
 
 /** Weighted random symbol. Weights sum to 100. */
 export function randomSymbol(rng: Rng = Math.random): SymbolItem {
-  let roll = rng() * 100;
+  const value = rng();
+  if (!Number.isFinite(value) || value < 0 || value >= 1) {
+    throw new RangeError("RNG must return a finite number in [0, 1).");
+  }
+  let roll = value * TOTAL_WEIGHT;
   for (const symbol of SYMBOLS) {
     roll -= symbol.weight;
     if (roll < 0) return symbol;
@@ -50,12 +73,28 @@ export function generateBoard(rng: Rng = Math.random): Board {
 
 /** Pays 3 = x1, 4 = x2, 5 = x5 of the symbol's base payout. */
 export function multiplierFor(count: number): number {
-  if (count >= 5) return 5;
+  if (count === 5) return 5;
   if (count === 4) return 2;
-  return 1;
+  return count === 3 ? 1 : 0;
 }
 
+/** Pay each maximal matching run once. A combo marks both directions winning, with no bonus. */
 export function evaluateBoard(board: Board, bet: number): Evaluation {
+  if (!Number.isSafeInteger(bet) || bet < 1 || bet > Math.floor(Number.MAX_SAFE_INTEGER / MAX_PAYOUT_MULTIPLE)) {
+    throw new RangeError("Bet must be a positive whole number of credits within the supported range.");
+  }
+  if (!Array.isArray(board) || board.length !== ROWS) {
+    throw new TypeError(`Board must have ${ROWS} rows.`);
+  }
+  for (const row of board) {
+    if (!Array.isArray(row) || row.length !== COLS) {
+      throw new TypeError(`Each board row must have ${COLS} symbols.`);
+    }
+    for (const cell of row) {
+      if (!SYMBOL_BY_ID.has(cell?.id)) throw new TypeError("Board contains an unknown symbol.");
+    }
+  }
+
   const wins: Win[] = [];
 
   function scan(cells: [number, number][], direction: Win["direction"]) {
@@ -63,7 +102,8 @@ export function evaluateBoard(board: Board, bet: number): Evaluation {
 
     while (start < cells.length) {
       const [r, c] = cells[start];
-      const symbol = board[r][c];
+      // Use the paytable for amounts and labels, including boards restored from storage.
+      const symbol = SYMBOL_BY_ID.get(board[r][c].id)!;
       let end = start + 1;
 
       while (end < cells.length) {
@@ -74,11 +114,12 @@ export function evaluateBoard(board: Board, bet: number): Evaluation {
 
       const count = end - start;
 
-      if (count >= 3) {
+      const multiplier = multiplierFor(count);
+      if (multiplier > 0) {
         wins.push({
           direction,
           cells: cells.slice(start, end).map(([a, b]) => `${a}-${b}`),
-          amount: bet * symbol.payout * multiplierFor(count),
+          amount: bet * symbol.payout * multiplier,
           name: symbol.name,
           count,
         });
